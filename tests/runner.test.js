@@ -70,6 +70,42 @@ test('test_dispatch_timeout_kills_process', async () => {
   assert.throws(() => process.kill(got.pid, 0));
 });
 
+test('test_timeout_kills_process_tree', async () => {
+  // I4：超时必须杀整个进程树（vr 包裹时 agent 是孙进程）
+  const TREE_SCRIPT =
+    "const {spawn}=require('child_process');const fs=require('fs');" +
+    "const c=spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{stdio:'ignore'});" +
+    "fs.writeFileSync('grand.pid',String(c.pid));setTimeout(()=>{},60000)";
+  registerAdapter(fakeAdapter('fake-tree', TREE_SCRIPT));
+  const task = mkTask('fake-tree', { timeoutMs: 800 });
+  await dispatch(task);
+  const got = await waitForTask(task.id, 10000);
+  assert.equal(got.status, 'timeout');
+  const grandPid = Number(fs.readFileSync(path.join(got.workspace, 'grand.pid'), 'utf8'));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.throws(() => process.kill(grandPid, 0), '孙进程必须被杀');
+});
+
+test('test_stale_running_settles_via_reconcile', async () => {
+  // I6：派发进程死了留下僵尸 running 记录 → status() 必须对账收尾
+  const task = mkTask('fake-ok');
+  updateTask(task.id, { status: 'running', pid: 999999999 });
+  const s = status(getTask(task.id));
+  assert.notEqual(s.status, 'running', '死进程的 running 必须被对账收尾');
+});
+
+test('test_dispatch_returns_before_completion', async () => {
+  // I7：dispatch 必须即刻返回，不等 agent 干完
+  registerAdapter(fakeAdapter('fake-slow', "setTimeout(()=>{},1500)"));
+  const task = mkTask('fake-slow');
+  const t0 = Date.now();
+  await dispatch(task);
+  assert.ok(Date.now() - t0 < 800, `dispatch 应即刻返回，实际 ${Date.now() - t0}ms`);
+  assert.equal(getTask(task.id).status, 'running');
+  const done = await waitForTask(task.id, 10000);
+  assert.equal(done.status, 'done');
+});
+
 test('test_vr_wraps_when_refs_images', async () => {
   const task = mkTask('fake-ok');
   const refs = path.join(taskDir(task.id), 'refs');
@@ -83,6 +119,15 @@ test('test_vr_wraps_when_refs_images', async () => {
   assert.equal(wrapCommand({ cmd: 'claude', args: ['-p', 'x'] }, noImg, { supportsVr: true }).cmd, 'claude');
   // supportsVr=false 不包裹
   assert.equal(wrapCommand({ cmd: 'cursor-agent', args: ['-p', 'x'] }, task, { supportsVr: false }).cmd, 'cursor-agent');
+});
+
+test('test_feedback_refuses_while_running', async () => {
+  registerAdapter(fakeAdapter('fake-slow2', 'setTimeout(()=>{},800)'));
+  const task = mkTask('fake-slow2');
+  await dispatch(task);
+  await assert.rejects(() => dispatchFeedback(getTask(task.id), '运行中打回'));
+  assert.equal(getTask(task.id).round, 0);
+  await waitForTask(task.id, 10000);
 });
 
 test('test_feedback_increments_round_and_reruns', async () => {
@@ -100,7 +145,9 @@ test('test_feedback_increments_round_and_reruns', async () => {
 
 test('test_feedback_escalates_after_max_rounds', async () => {
   const task = mkTask('fake-ok');
-  updateTask(task.id, { round: 2, status: 'done' });
+  updateTask(task.id, { status: 'running' });
+  updateTask(task.id, { status: 'done' });
+  updateTask(task.id, { round: 2 });
   const got = await dispatchFeedback(getTask(task.id), '第三次打回');
   assert.equal(got.status, 'escalated');
   assert.ok(!fs.existsSync(path.join(taskDir(task.id), 'run.log')));

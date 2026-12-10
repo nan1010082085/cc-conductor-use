@@ -6,7 +6,6 @@ import { createWorkspace } from './workspace.js';
 import { getAdapter } from './adapters/index.js';
 import { buildPrompt } from './prompt.js';
 
-const running = new Map(); // id -> {promise, proc}
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
 export function wrapCommand(cmdObj, task, adapter) {
@@ -20,9 +19,37 @@ export function wrapCommand(cmdObj, task, adapter) {
   return { cmd: 'vr', args: [cmdObj.cmd, ...cmdObj.args] };
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 对账：supervisor 落盘的结果 → meta；僵尸 running 收尾
+export function settleFromSupervisor(task) {
+  if (task.status !== 'running') return task;
+  const sp = path.join(taskDir(task.id), 'status.json');
+  if (fs.existsSync(sp)) {
+    const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
+    return updateTask(task.id, {
+      status: s.status,
+      pid: s.pid,
+      ...(s.lastError ? { lastError: s.lastError } : {}),
+    });
+  }
+  if (task.pid && !alive(task.pid)) {
+    return updateTask(task.id, { status: 'rejected', lastError: 'orphaned run (supervisor died)' });
+  }
+  return task;
+}
+
 export async function dispatch(task) {
-  const promptPath = path.join(taskDir(task.id), 'prompt.md');
-  fs.mkdirSync(taskDir(task.id), { recursive: true });
+  const dir = taskDir(task.id);
+  const promptPath = path.join(dir, 'prompt.md');
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(promptPath, buildPrompt(task, task.feedbackHistory || []), 'utf8');
 
   let t = task;
@@ -32,52 +59,34 @@ export async function dispatch(task) {
   const cmdObj = adapter.buildCommand(t, promptPath);
   const wrapped = wrapCommand(cmdObj, t, adapter);
 
-  const logPath = path.join(taskDir(t.id), 'run.log');
-  const logFd = fs.openSync(logPath, 'a');
-
-  t = updateTask(t.id, { status: 'running' });
-
-  const proc = spawn(wrapped.cmd, wrapped.args, {
+  const job = {
+    cmd: wrapped.cmd,
+    args: wrapped.args,
     cwd: t.workspace,
-    detached: false,
-    stdio: ['ignore', logFd, logFd],
-  });
-  updateTask(t.id, { pid: proc.pid });
+    logPath: path.join(dir, 'run.log'),
+    statusFile: path.join(dir, 'status.json'),
+    pidFile: path.join(dir, 'agent.pid'),
+    timeoutMs: t.timeoutMs,
+  };
+  const jobPath = path.join(dir, 'job.json');
+  fs.writeFileSync(jobPath, JSON.stringify(job), 'utf8');
+  // 清掉上一轮的 status.json，避免旧结果误判新一轮
+  if (fs.existsSync(job.statusFile)) fs.unlinkSync(job.statusFile);
 
-  const promise = new Promise((resolve) => {
-    let settled = false;
-    let timedOut = false;
-    const finish = (patch) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      fs.closeSync(logFd);
-      running.delete(t.id);
-      resolve(updateTask(t.id, patch));
-    };
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        proc.kill('SIGKILL');
-      } catch {
-        /* 已退出 */
-      }
-      // 兜底：exit 事件 1s 内不来也强制收尾
-      setTimeout(() => finish({ status: 'timeout' }), 1000).unref();
-    }, t.timeoutMs);
-    proc.on('error', (e) => finish({ status: 'rejected', lastError: String(e.message || e) }));
-    proc.on('exit', (code) => {
-      if (timedOut) return finish({ status: 'timeout' });
-      if (code === 0) finish({ status: 'done' });
-      else finish({ status: 'rejected', lastError: `exit code ${code}` });
-    });
+  // 独立 supervisor：detached + unref，dispatch 即刻返回，收尾由 supervisor 落盘
+  const sup = spawn(process.execPath, [new URL('./supervisor.js', import.meta.url).pathname, jobPath], {
+    detached: true,
+    stdio: 'ignore',
   });
+  sup.unref();
 
-  running.set(t.id, { promise, proc });
-  return t;
+  return updateTask(t.id, { status: 'running', pid: sup.pid });
 }
 
 export async function dispatchFeedback(task, message) {
+  if (task.status === 'running') {
+    throw new Error('cannot feedback while task is running — 等任务完成或超时后再打回，避免双 agent 互踩同一工作区');
+  }
   const round = task.round + 1;
   if (round > task.maxRounds) {
     return updateTask(task.id, { status: 'escalated', round });
@@ -88,7 +97,8 @@ export async function dispatchFeedback(task, message) {
 }
 
 export function status(task) {
-  return { status: task.status, round: task.round, running: task.status === 'running' };
+  const t = settleFromSupervisor(task);
+  return { status: t.status, round: t.round, running: t.status === 'running' };
 }
 
 export function readLog(id, tail) {
@@ -100,14 +110,11 @@ export function readLog(id, tail) {
 }
 
 export async function waitForTask(id, timeoutMs = 30 * 60 * 1000) {
-  const entry = running.get(id);
-  if (entry) return entry.promise;
-  // 进程不在本会话内（或已完成）：轮询终态
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const t = getTask(id);
+    const t = settleFromSupervisor(getTask(id));
     if (t.status !== 'created' && t.status !== 'running') return t;
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`waitForTask timed out: ${id}`);
 }

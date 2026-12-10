@@ -85,6 +85,29 @@ test('test_e2e_reject_roundtrip', async () => {
   const t = getTask(task.id);
   assert.ok(report(t).includes('⚠ 无改动'));
   await rejectTask(task.id, '验收1 未达标：没有产生任何改动');
+  await waitForTask(task.id, 10000);
   assert.equal(getTask(task.id).round, 1);
   assert.ok(fs.readFileSync(path.join(taskDir(task.id), 'prompt.md'), 'utf8').includes('验收1 未达标'));
+});
+
+test('test_e2e_uncommitted_work_is_visible', async () => {
+  // C1 回归网：agent 改了文件但不 commit（claude -p/cursor-agent/dsh 的真实行为），
+  // 验收报告必须看得到改动，绝不能报"⚠ 无改动"
+  registerAdapter({
+    name: 'fake-edit-no-commit',
+    appNames: ['Fake'],
+    supportsVr: false,
+    buildCommand: () => ({
+      cmd: process.execPath,
+      args: ['-e', "require('fs').writeFileSync('edited.js','ok');console.log('edited')"],
+      timeoutMs: 5000,
+    }),
+  });
+  const repo = mkGitRepo();
+  const task = mkTask(repo, 'fake-edit-no-commit');
+  await dispatch(task);
+  await waitForTask(task.id, 10000);
+  const s = report(getTask(task.id));
+  assert.ok(s.includes('edited.js'), `报告应含 edited.js，实际: ${s}`);
+  assert.ok(!s.includes('⚠ 无改动'), '未提交的真实改动不得报无改动');
 });

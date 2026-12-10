@@ -75,6 +75,15 @@ test('test_run_tests_ok_and_fail', () => {
   assert.equal(bad.exitCode, 1);
 });
 
+test('test_run_tests_timeout_is_failure_not_hang', () => {
+  // I8：挂起的 testCommand 必须按 timeoutMs 超时判失败，不得卡死调用方
+  const t0 = Date.now();
+  const r = runTests(mkTask({ testCommand: 'sleep 60', timeoutMs: 500 }));
+  assert.ok(Date.now() - t0 < 5000, '必须限时返回');
+  assert.equal(r.ok, false);
+  assert.ok(r.tail.includes('timeout') || r.tail.includes('超时'), `tail 应说明超时: ${r.tail}`);
+});
+
 test('test_report_includes_diff_and_requirements', () => {
   const t = mkGitTaskWithChange();
   const s = report(t);

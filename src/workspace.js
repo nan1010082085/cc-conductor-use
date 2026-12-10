@@ -26,13 +26,14 @@ export function resolveBaseBranch(repo) {
 export function createWorkspace(task) {
   const repo = task.repo.replace(/\/+$/, '');
   if (!isGitRepo(repo)) {
-    return updateTask(task.id, { workspace: repo, branch: null });
+    return updateTask(task.id, { workspace: repo, branch: null, baseBranch: null });
   }
+  const baseBranch = resolveBaseBranch(repo);
   const branch = `ccu/${task.id}`;
   const workspace = `${repo}-worktrees/${task.id}`;
   git(repo, 'branch', branch);
   git(repo, 'worktree', 'add', workspace, branch);
-  return updateTask(task.id, { workspace, branch });
+  return updateTask(task.id, { workspace, branch, baseBranch });
 }
 
 export function cleanupWorkspace(task) {
@@ -51,12 +52,22 @@ export function cleanupWorkspace(task) {
 
 export function diffSummary(task) {
   if (!task.branch) return '';
-  const base = resolveBaseBranch(task.repo);
+  const base = task.baseBranch || resolveBaseBranch(task.repo);
+  let out = '';
+  // 已提交 + 未提交（已跟踪）改动：工作树 对比 base
   try {
-    return git(task.repo, 'diff', `${base}...${task.branch}`, '--stat');
+    out += git(task.workspace, 'diff', base, '--stat');
   } catch {
-    return '';
+    /* 非 git 工作区 */
   }
+  // 未跟踪文件（agent 常新建文件不 add）
+  try {
+    const st = git(task.workspace, 'status', '--porcelain').trim();
+    if (st) out += `\n[未跟踪/未提交]\n${st}\n`;
+  } catch {
+    /* 忽略 */
+  }
+  return out;
 }
 
 export function mergeTask(task) {
@@ -66,13 +77,19 @@ export function mergeTask(task) {
   if (!task.branch) {
     throw new Error(`merge refused: task ${task.id} has no branch (non-git workspace)`);
   }
-  const base = resolveBaseBranch(task.repo);
+  const base = task.baseBranch || resolveBaseBranch(task.repo);
   try {
     if (git(task.repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim() !== base) {
       git(task.repo, 'checkout', base);
     }
     git(task.repo, 'merge', task.branch);
   } catch (e) {
-    throw new Error(`merge failed for ${task.id}: ${e.stderr || e.message}`);
+    // 冲突/失败必须自愈：abort 半合并状态，不留烂摊子给用户仓库
+    try {
+      git(task.repo, 'merge', '--abort');
+    } catch {
+      /* 无合并可中止 */
+    }
+    throw new Error(`merge failed for ${task.id}（已自动 abort，仓库干净）: ${e.stderr || e.message}`);
   }
 }

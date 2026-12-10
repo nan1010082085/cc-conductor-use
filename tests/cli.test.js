@@ -53,3 +53,34 @@ test('test_open_invokes_macos_open', () => {
   assert.ok(open.includes('open -a'));
   assert.ok(open.includes(repo));
 });
+
+test('test_cli_dispatch_returns_quickly', () => {
+  // I7：ccu dispatch 必须即刻返回（agent 跑 2s），且 CLI 退出后任务仍被 supervisor 收尾
+  const repo = newRepoDir();
+  const t0 = Date.now();
+  const out = ccu('dispatch', '--agent', 'fake-slow', '--repo', repo, '--title', 'T', '--req', 'r', '--accept', 'a', '--test', 'true');
+  const elapsed = Date.now() - t0;
+  assert.ok(elapsed < 1200, `dispatch 应即刻返回，实际 ${elapsed}ms`);
+  const id = out.trim().split('\n').pop();
+  let s = '';
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    s = ccu('status', id);
+    if (s.includes('done')) break;
+    execFileSync('sleep', ['0.3']);
+  }
+  assert.ok(s.includes('done'), `CLI 退出后任务应被收尾为 done，实际: ${s}`);
+});
+
+test('test_cli_feedback_reports_escalation_honestly', () => {
+  // M4：超过返工上限时不得谎报"已打回返工"，必须报告升级人工裁决
+  fs.writeFileSync(path.join(env.CCU_HOME, 'config.json'), JSON.stringify({ maxRounds: 0 }));
+  const repo = newRepoDir();
+  const out = ccu('dispatch', '--agent', 'fake-ok', '--repo', repo, '--title', 'T', '--req', 'r', '--accept', 'a', '--test', 'true');
+  const id = out.trim().split('\n').pop();
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline && !ccu('status', id).includes('done')) execFileSync('sleep', ['0.2']);
+  const fb = ccu('feedback', id, '-m', '第三次意见');
+  assert.ok(fb.includes('升级') || fb.includes('escalated'), `应报告升级，实际: ${fb}`);
+  assert.ok(!fb.includes('已打回返工'), '不得谎报已打回');
+});

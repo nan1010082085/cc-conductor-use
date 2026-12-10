@@ -18,6 +18,7 @@ const base = {
 };
 
 const { createTask, getTask, updateTask, listTasks, taskDir } = await import('../src/store.js');
+const { acceptTask } = await import('../src/accept.js');
 
 test('test_create_task_persists_meta', () => {
   const task = createTask(base);
@@ -48,6 +49,7 @@ test('test_update_task_patches_status_and_round', () => {
 test('test_list_tasks_filters_by_status', () => {
   createTask(base);
   const t2 = createTask(base);
+  updateTask(t2.id, { status: 'running' });
   updateTask(t2.id, { status: 'done' });
   const done = listTasks({ status: 'done' });
   assert.equal(done.length, 1);
@@ -59,8 +61,36 @@ test('test_update_task_refuses_to_change_contract_after_dispatch', () => {
   // created 状态允许改契约
   updateTask(task.id, { acceptance: ['[UI] 新标准'] });
   assert.deepEqual(getTask(task.id).acceptance, ['[UI] 新标准']);
-  // 派发后（非 created）契约锁死
+  // 派发后（非 created）契约锁死：requirements/acceptance/title/testCommand/previewCommand
   updateTask(task.id, { status: 'running' });
   assert.throws(() => updateTask(task.id, { requirements: ['偷改'] }));
   assert.throws(() => updateTask(task.id, { acceptance: ['偷改'] }));
+  assert.throws(() => updateTask(task.id, { title: ['偷改'] }));
+  assert.throws(() => updateTask(task.id, { testCommand: 'true' }));
+  assert.throws(() => updateTask(task.id, { previewCommand: 'x' }));
+});
+
+test('test_status_transition_table', () => {
+  const task = createTask(base);
+  // created 不能直接 done/passed
+  assert.throws(() => updateTask(task.id, { status: 'done' }));
+  assert.throws(() => updateTask(task.id, { status: 'passed' }));
+  // 正常流转
+  updateTask(task.id, { status: 'running' });
+  updateTask(task.id, { status: 'done' });
+  updateTask(task.id, { status: 'passed' });
+  // passed 是终态
+  assert.throws(() => updateTask(task.id, { status: 'running' }));
+});
+
+test('test_accept_only_from_done', () => {
+  const task = createTask(base);
+  assert.throws(() => acceptTask(task.id, 'x'), 'created 不可验收通过');
+  updateTask(task.id, { status: 'running' });
+  updateTask(task.id, { status: 'timeout' });
+  assert.throws(() => acceptTask(task.id, 'x'), 'timeout 不可验收通过');
+  updateTask(task.id, { status: 'running' });
+  updateTask(task.id, { status: 'done' });
+  acceptTask(task.id, '双过');
+  assert.equal(getTask(task.id).status, 'passed');
 });

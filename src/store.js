@@ -4,7 +4,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const STATUSES = ['created', 'running', 'done', 'passed', 'rejected', 'timeout', 'escalated'];
-const CONTRACT_FIELDS = ['requirements', 'acceptance'];
+const CONTRACT_FIELDS = ['requirements', 'acceptance', 'title', 'testCommand', 'previewCommand', 'workspace', 'branch', 'baseBranch'];
+const TRANSITIONS = {
+  created: ['running', 'escalated'],
+  running: ['done', 'rejected', 'timeout', 'escalated'],
+  done: ['passed', 'rejected', 'running', 'escalated'],
+  rejected: ['running', 'escalated'],
+  timeout: ['running', 'escalated'],
+  passed: [],
+  escalated: [],
+};
 
 export function ccuHome() {
   return process.env.CCU_HOME || path.join(os.homedir(), '.ccu');
@@ -64,8 +73,12 @@ export function updateTask(id, patch) {
   if (contractChanged && task.status !== 'created') {
     throw new Error('task contract (requirements/acceptance) is immutable after dispatch');
   }
-  if ('status' in patch && !STATUSES.includes(patch.status)) {
-    throw new Error(`invalid status: ${patch.status}`);
+  if ('status' in patch && patch.status !== task.status) {
+    if (!STATUSES.includes(patch.status)) throw new Error(`invalid status: ${patch.status}`);
+    const allowed = TRANSITIONS[task.status] || [];
+    if (!allowed.includes(patch.status)) {
+      throw new Error(`illegal transition: ${task.status} → ${patch.status}`);
+    }
   }
   const next = { ...task, ...patch };
   return writeMeta(next);

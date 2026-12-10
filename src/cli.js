@@ -18,6 +18,16 @@ if (process.env.CCU_FAKE_AGENT === '1') {
       timeoutMs: 5000,
     }),
   });
+  registerAdapter({
+    name: 'fake-slow',
+    appNames: ['Fake'],
+    supportsVr: false,
+    buildCommand: () => ({
+      cmd: process.execPath,
+      args: ['-e', "setTimeout(()=>{},2000)"],
+      timeoutMs: 5000,
+    }),
+  });
 }
 
 function parseArgs(argv) {
@@ -51,6 +61,8 @@ export async function main(argv = process.argv.slice(2)) {
   const [cmd, ...rest] = argv;
   const opts = parseArgs(rest);
   const id = opts._[0];
+  // 读任务前先对账 supervisor 结果，避免 stale running 误判
+  const live = () => runner.settleFromSupervisor(getTask(id));
 
   switch (cmd) {
     case 'dispatch': {
@@ -71,39 +83,46 @@ export async function main(argv = process.argv.slice(2)) {
       break;
     }
     case 'status': {
-      const t = getTask(id);
-      console.log(`status: ${t.status} (round ${t.round}/${t.maxRounds})`);
+      const t = live();
+      const s = runner.status(t);
+      console.log(`status: ${s.status} (round ${s.round}/${t.maxRounds})`);
       break;
     }
     case 'log':
       process.stdout.write(runner.readLog(id, opts.tail ? Number(opts.tail) : undefined));
       break;
     case 'test': {
-      const r = accept.runTests(getTask(id));
+      const r = accept.runTests(live());
       console.log(`exit ${r.exitCode} ${r.ok ? '✅' : '❌'}`);
       console.log(r.tail);
       break;
     }
     case 'diff':
-      process.stdout.write(diffSummary(getTask(id)));
+      process.stdout.write(diffSummary(live()));
       break;
     case 'report':
-      console.log(accept.report(getTask(id)));
+      console.log(accept.report(live()));
       break;
     case 'accept':
-      accept.acceptTask(id, opts.note || '');
+      live(); accept.acceptTask(id, opts.note || '');
       console.log(`${id} → passed`);
       break;
-    case 'feedback':
-      await accept.rejectTask(id, opts.message || '');
-      console.log(`${id} → 已打回返工（round+1）`);
+    case 'feedback': {
+      live();
+      const t = await accept.rejectTask(id, opts.message || '');
+      console.log(
+        t.status === 'escalated'
+          ? `${id} → 已升级人工裁决（返工 ${t.round - 1} 轮用尽，未再派发）`
+          : `${id} → 已打回返工（round ${t.round}/${t.maxRounds}）`,
+      );
       break;
+    }
     case 'merge':
-      mergeTask(getTask(id));
+      mergeTask(live());
       console.log(`${id} 已合并回主分支，可运行清理（git worktree remove）`);
       break;
     case 'open':
-      openTask(getTask(id));
+      openTask(live());
       break;
     case 'agents': {
       const cards = listAgentCards();

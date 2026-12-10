@@ -7,8 +7,16 @@ import { dispatchFeedback } from './runner.js';
 
 export function runTests(task) {
   if (!task.testCommand) return { ok: true, exitCode: 0, tail: '(no testCommand)' };
-  const r = spawnSync(task.testCommand, { shell: true, cwd: task.workspace, encoding: 'utf8' });
+  const r = spawnSync(task.testCommand, {
+    shell: true,
+    cwd: task.workspace,
+    encoding: 'utf8',
+    timeout: task.timeoutMs || 600000,
+  });
   const out = (r.stdout || '') + (r.stderr || '');
+  if (r.error && r.error.code === 'ETIMEDOUT') {
+    return { ok: false, exitCode: -1, tail: (out + `\n[testCommand timeout after ${task.timeoutMs || 600000}ms]`).slice(-2000) };
+  }
   return { ok: r.status === 0, exitCode: r.status, tail: out.slice(-2000) };
 }
 

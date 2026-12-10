@@ -86,6 +86,8 @@ export const TOOLS = [
   },
 ];
 
+const live = (id) => runner.settleFromSupervisor(getTask(id));
+
 function ok(text) {
   return { content: [{ type: 'text', text: String(text) }] };
 }
@@ -123,19 +125,23 @@ export async function handleTool(name, args = {}) {
       case 'ccu_log':
         return ok(runner.readLog(args.id, args.tail));
       case 'ccu_report':
-        return ok(accept.report(getTask(args.id)));
+        return ok(accept.report(live(args.id)));
       case 'ccu_accept':
+        live(args.id);
         return ok(`已验收通过：${accept.acceptTask(args.id, args.note || '').id}`);
       case 'ccu_feedback': {
+        live(args.id);
         const t = await accept.rejectTask(args.id, args.message);
-        return ok(`已打回返工：round ${t.round}/${t.maxRounds}，status: ${t.status}`);
+        return t.status === 'escalated'
+          ? ok(`返工轮次用尽，已升级人工裁决（未再派发）：round ${t.round}/${t.maxRounds}`)
+          : ok(`已打回返工：round ${t.round}/${t.maxRounds}，status: ${t.status}`);
       }
       case 'ccu_merge':
-        mergeTask(getTask(args.id));
+        mergeTask(live(args.id));
         return ok(`${args.id} 已合并回主分支`);
       case 'ccu_open':
-        openTask(getTask(args.id));
-        return ok(`已打开 ${getTask(args.id).agent} 桌面端到任务工作区`);
+        openTask(live(args.id));
+        return ok(`已打开 ${live(args.id).agent} 桌面端到任务工作区`);
       case 'ccu_agents':
         return ok(JSON.stringify(listAgentCards(), null, 2));
       default:
