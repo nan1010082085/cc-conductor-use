@@ -27,10 +27,11 @@ Claude owns design, decomposition, acceptance and merging. The hands-on coding/t
 ## Install
 
 ```bash
-git clone https://github.com/nan1010082085/cc-conductor-use && cd cc-conductor-use
-npm install
-npm link          # then the ccu command is available; or always use node bin/ccu.js
+npm i -g cc-conductor-use
+claude mcp add ccu -- ccu serve   # Claude Code; for Claude Desktop add an MCP entry (command: ccu, args: [serve])
 ```
+
+From source: `git clone ... && npm install && npm run build && npm link`, then `scripts/register-mcp.sh` (registers both surfaces + installs the skill).
 
 ## Register with Claude (Claude Code + Claude Desktop)
 

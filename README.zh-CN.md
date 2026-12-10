@@ -27,10 +27,11 @@ Claude 负责设计、拆解、验收、合并；真正动手的编码/测试活
 ## 安装
 
 ```bash
-git clone https://github.com/nan1010082085/cc-conductor-use && cd cc-conductor-use
-npm install
-npm link          # 之后可直接用 ccu 命令；或始终用 node bin/ccu.js
+npm i -g cc-conductor-use
+claude mcp add ccu -- ccu serve   # Claude Code；Claude Desktop 在配置里加同名 MCP（command: ccu，args: [serve]）
 ```
+
+从源码安装：`git clone ... && npm install && npm run build && npm link`，然后跑 `scripts/register-mcp.sh`（双端注册 + 安装指挥 skill）。
 
 ## 注册到 Claude（Claude Code + Claude Desktop）
 
