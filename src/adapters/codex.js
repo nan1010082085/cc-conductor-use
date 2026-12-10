@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { registerAdapter } from './index.js';
+import { registerAdapter } from './registry.js';
 
 const adapter = {
   name: 'codex',

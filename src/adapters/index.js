@@ -1,19 +1,8 @@
-const registry = new Map();
+export { registerAdapter, getAdapter, listAdapters } from './registry.js';
 
-export function registerAdapter(adapter) {
-  if (!adapter || !adapter.name || typeof adapter.buildCommand !== 'function') {
-    throw new Error('adapter must have {name, buildCommand}');
-  }
-  registry.set(adapter.name, adapter);
-  return adapter;
-}
-
-export function getAdapter(name) {
-  const a = registry.get(name);
-  if (!a) throw new Error(`unknown agent adapter: ${name}`);
-  return a;
-}
-
-export function listAdapters() {
-  return [...registry.values()];
-}
+// 内置适配器按序自动注册：codex → cursor → dsh → claude
+// （import 即注册；注册表在 registry.js，无循环依赖）
+import './codex.js';
+import './cursor.js';
+import './dsh.js';
+import './claude.js';

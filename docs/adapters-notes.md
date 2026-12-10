@@ -14,6 +14,13 @@
 - 无人值守：`dsh headless "<prompt>"` —— answer one task, print the result, and exit
 - 适配器调用：`dsh headless "<prompt全文>"`
 
-## cursor-agent / claude
+## cursor-agent（`cursor-agent --help`）
 
-- 待 Task 3 后续步骤校准（`cursor-agent --help`、`claude --help`）
+- 形态：`agent [options] [prompt...]`
+- 无人值守：`-p, --print`（Print responses to console，for scripts/non-interactive use，有全部工具权限含 write/shell）
+- 适配器调用：`cursor-agent -p "<prompt全文>"`
+
+## claude（`claude --help`）
+
+- 无人值守：`-p, --print`（starts interactive by default, use -p/--print）
+- 适配器调用：`claude -p "<prompt全文>"`
