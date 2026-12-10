@@ -1,0 +1,6 @@
+{
+  "codex": { "cli": "codex", "appNames": ["ChatGPT"], "supportsVr": true },
+  "cursor": { "cli": "cursor-agent", "appNames": ["Cursor"], "supportsVr": false },
+  "dsh": { "cli": "dsh", "appNames": ["DeepSeek Harness"], "supportsVr": false },
+  "claude": { "cli": "claude", "appNames": ["Claude"], "supportsVr": true }
+}
