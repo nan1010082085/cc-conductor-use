@@ -1,0 +1,165 @@
+import { createTask, getTask } from './store.js';
+import * as runner from './runner.js';
+import * as accept from './accept.js';
+import { mergeTask } from './workspace.js';
+import { listAgentCards } from './agents.js';
+import { openTask } from './desktop.js';
+import { loadConfig } from './config.js';
+
+const DISPATCH_DISCIPLINE =
+  '派发纪律：任务类型通用（编码/测试/重构/审查）；acceptance（验收标准）必填且逐条可核对；' +
+  '前端/UI 任务必须写 [UI] 前缀验收条目并带 previewCommand；agent 缺省 codex（用户点名才换）；' +
+  '打回意见必须条目化（每条指出哪个验收标准未达标）。';
+
+export const TOOLS = [
+  {
+    name: 'ccu_dispatch',
+    description:
+      '把一个编码/测试/重构/审查任务派给 coding agent（codex/cursor/dsh/claude），在独立 git worktree 中执行。' +
+      DISPATCH_DISCIPLINE,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'agent 名：codex/cursor/dsh/claude，缺省 codex' },
+        repo: { type: 'string', description: '目标 git 仓库路径' },
+        title: { type: 'string' },
+        requirements: { type: 'array', items: { type: 'string' }, description: '要求，逐条' },
+        acceptance: { type: 'array', items: { type: 'string' }, description: '验收标准，逐条，必填；UI 条目以 [UI] 开头' },
+        testCommand: { type: 'string', description: '验收测试命令' },
+        previewCommand: { type: 'string', description: '前端预览命令（含 [UI] 条目时必填）' },
+        timeoutMs: { type: 'number' },
+      },
+      required: ['repo', 'title', 'requirements', 'acceptance', 'testCommand'],
+    },
+  },
+  {
+    name: 'ccu_status',
+    description: '查任务状态与返工轮次',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'ccu_log',
+    description: '看任务执行过程输出（agent 全量日志）',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, tail: { type: 'number', description: '只看最后 N 行' } },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'ccu_report',
+    description: '生成验收报告：测试结果 + diff 摘要 + 功能/界面两段核对清单（UI 段列 evidence 截图）',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'ccu_accept',
+    description: '验收通过（功能+界面双过后才可调用），记入结论',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, note: { type: 'string' } },
+      required: ['id', 'note'],
+    },
+  },
+  {
+    name: 'ccu_feedback',
+    description: '打回返工：意见必须条目化（对应验收标准逐条），追加进任务书后同 agent 重跑（≤2 轮，超限 escalated）',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, message: { type: 'string' } },
+      required: ['id', 'message'],
+    },
+  },
+  {
+    name: 'ccu_merge',
+    description: '验收通过后合并任务分支回主分支（仅 status=passed 可合并）',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'ccu_open',
+    description: '把 agent 桌面端打开到任务工作区旁观（只看不干）',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'ccu_agents',
+    description: '列出可派发的 agent 清单（名称/CLI/桌面 app/vr 支持）',
+    inputSchema: { type: 'object', properties: {} },
+  },
+];
+
+function ok(text) {
+  return { content: [{ type: 'text', text: String(text) }] };
+}
+
+function err(text) {
+  return { content: [{ type: 'text', text: String(text) }], isError: true };
+}
+
+export async function handleTool(name, args = {}) {
+  try {
+    switch (name) {
+      case 'ccu_dispatch': {
+        if (!Array.isArray(args.acceptance) || args.acceptance.length === 0) {
+          return err('acceptance（验收标准）必填且不能为空——没有验收标准的任务不能派发');
+        }
+        const cfg = loadConfig();
+        const task = createTask({
+          title: args.title,
+          agent: args.agent || 'codex',
+          repo: args.repo,
+          requirements: args.requirements || [],
+          acceptance: args.acceptance,
+          testCommand: args.testCommand,
+          previewCommand: args.previewCommand || null,
+          timeoutMs: args.timeoutMs || cfg.timeoutMs,
+          maxRounds: cfg.maxRounds,
+        });
+        await runner.dispatch(task);
+        return ok(`已派发 ${task.agent}，任务 id: ${task.id}`);
+      }
+      case 'ccu_status': {
+        const t = getTask(args.id);
+        return ok(`status: ${t.status} (round ${t.round}/${t.maxRounds})`);
+      }
+      case 'ccu_log':
+        return ok(runner.readLog(args.id, args.tail));
+      case 'ccu_report':
+        return ok(accept.report(getTask(args.id)));
+      case 'ccu_accept':
+        return ok(`已验收通过：${accept.acceptTask(args.id, args.note || '').id}`);
+      case 'ccu_feedback': {
+        const t = await accept.rejectTask(args.id, args.message);
+        return ok(`已打回返工：round ${t.round}/${t.maxRounds}，status: ${t.status}`);
+      }
+      case 'ccu_merge':
+        mergeTask(getTask(args.id));
+        return ok(`${args.id} 已合并回主分支`);
+      case 'ccu_open':
+        openTask(getTask(args.id));
+        return ok(`已打开 ${getTask(args.id).agent} 桌面端到任务工作区`);
+      case 'ccu_agents':
+        return ok(JSON.stringify(listAgentCards(), null, 2));
+      default:
+        return err(`unknown tool: ${name}`);
+    }
+  } catch (e) {
+    return err(String(e.message || e));
+  }
+}
+
+export function startMcpServer() {
+  // 延迟 import：保持 handleTool 可独立于传输使用
+  return (async () => {
+    const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
+    const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
+    const { ListToolsRequestSchema, CallToolRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
+
+    const server = new Server(
+      { name: 'ccu', version: '0.1.0' },
+      { capabilities: { tools: {} } },
+    );
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+    server.setRequestHandler(CallToolRequestSchema, async (req) => handleTool(req.params.name, req.params.arguments || {}));
+    await server.connect(new StdioServerTransport());
+    return server;
+  })();
+}
