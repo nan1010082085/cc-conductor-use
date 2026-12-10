@@ -1,17 +1,26 @@
-import { createTask, getTask } from './store.js';
-import * as runner from './runner.js';
-import * as accept from './accept.js';
-import { mergeTask } from './workspace.js';
-import { listAgentCards } from './agents.js';
-import { openTask } from './desktop.js';
-import { loadConfig } from './config.js';
+import { createTask, getTask } from './store.ts';
+import type { Task } from './store.ts';
+import * as runner from './runner.ts';
+import * as accept from './accept.ts';
+import { mergeTask } from './workspace.ts';
+import { listAgentCards } from './agents.ts';
+import { openTask } from './desktop.ts';
+import { loadConfig } from './config.ts';
+
+const live = (id: string): Task => runner.settleFromSupervisor(getTask(id));
 
 const DISPATCH_DISCIPLINE =
   '派发纪律：任务类型通用（编码/测试/重构/审查）；acceptance（验收标准）必填且逐条可核对；' +
   '前端/UI 任务必须写 [UI] 前缀验收条目并带 previewCommand；agent 缺省 codex（用户点名才换）；' +
   '打回意见必须条目化（每条指出哪个验收标准未达标）。';
 
-export const TOOLS = [
+interface ToolDef {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export const TOOLS: ToolDef[] = [
   {
     name: 'ccu_dispatch',
     description:
@@ -86,85 +95,103 @@ export const TOOLS = [
   },
 ];
 
-const live = (id) => runner.settleFromSupervisor(getTask(id));
+export interface ToolResult {
+  content: { type: 'text'; text: string }[];
+  isError?: boolean;
+}
 
-function ok(text) {
+function ok(text: string): ToolResult {
   return { content: [{ type: 'text', text: String(text) }] };
 }
 
-function err(text) {
+function err(text: string): ToolResult {
   return { content: [{ type: 'text', text: String(text) }], isError: true };
 }
 
-export async function handleTool(name, args = {}) {
+interface DispatchArgs {
+  agent?: string;
+  repo: string;
+  title: string;
+  requirements?: string[];
+  acceptance: string[];
+  testCommand: string;
+  previewCommand?: string;
+  timeoutMs?: number;
+}
+
+export async function handleTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
   try {
     switch (name) {
       case 'ccu_dispatch': {
-        if (!Array.isArray(args.acceptance) || args.acceptance.length === 0) {
+        const a = args as unknown as DispatchArgs;
+        if (!Array.isArray(a.acceptance) || a.acceptance.length === 0) {
           return err('acceptance（验收标准）必填且不能为空——没有验收标准的任务不能派发');
         }
         const cfg = loadConfig();
         const task = createTask({
-          title: args.title,
-          agent: args.agent || 'codex',
-          repo: args.repo,
-          requirements: args.requirements || [],
-          acceptance: args.acceptance,
-          testCommand: args.testCommand,
-          previewCommand: args.previewCommand || null,
-          timeoutMs: args.timeoutMs || cfg.timeoutMs,
+          title: a.title,
+          agent: a.agent || 'codex',
+          repo: a.repo,
+          requirements: a.requirements || [],
+          acceptance: a.acceptance,
+          testCommand: a.testCommand,
+          previewCommand: a.previewCommand || null,
+          timeoutMs: a.timeoutMs || cfg.timeoutMs,
           maxRounds: cfg.maxRounds,
         });
         await runner.dispatch(task);
         return ok(`已派发 ${task.agent}，任务 id: ${task.id}`);
       }
       case 'ccu_status': {
-        const t = getTask(args.id);
-        return ok(`status: ${t.status} (round ${t.round}/${t.maxRounds})`);
+        const t = getTask(String(args.id));
+        const s = runner.status(t);
+        return ok(`status: ${s.status} (round ${s.round}/${t.maxRounds})`);
       }
       case 'ccu_log':
-        return ok(runner.readLog(args.id, args.tail));
+        return ok(runner.readLog(String(args.id), args.tail ? Number(args.tail) : undefined));
       case 'ccu_report':
-        return ok(accept.report(live(args.id)));
-      case 'ccu_accept':
-        live(args.id);
-        return ok(`已验收通过：${accept.acceptTask(args.id, args.note || '').id}`);
+        return ok(accept.report(live(String(args.id))));
+      case 'ccu_accept': {
+        live(String(args.id));
+        return ok(`已验收通过：${accept.acceptTask(String(args.id), String(args.note ?? '')).id}`);
+      }
       case 'ccu_feedback': {
-        live(args.id);
-        const t = await accept.rejectTask(args.id, args.message);
+        live(String(args.id));
+        const t = await accept.rejectTask(String(args.id), String(args.message ?? ''));
         return t.status === 'escalated'
           ? ok(`返工轮次用尽，已升级人工裁决（未再派发）：round ${t.round}/${t.maxRounds}`)
           : ok(`已打回返工：round ${t.round}/${t.maxRounds}，status: ${t.status}`);
       }
       case 'ccu_merge':
-        mergeTask(live(args.id));
+        mergeTask(live(String(args.id)));
         return ok(`${args.id} 已合并回主分支`);
-      case 'ccu_open':
-        openTask(live(args.id));
-        return ok(`已打开 ${live(args.id).agent} 桌面端到任务工作区`);
+      case 'ccu_open': {
+        const t = live(String(args.id));
+        openTask(t);
+        return ok(`已打开 ${t.agent} 桌面端到任务工作区`);
+      }
       case 'ccu_agents':
         return ok(JSON.stringify(listAgentCards(), null, 2));
       default:
         return err(`unknown tool: ${name}`);
     }
   } catch (e) {
-    return err(String(e.message || e));
+    return err(String((e as Error).message || e));
   }
 }
 
-export function startMcpServer() {
+export function startMcpServer(): Promise<unknown> {
   // 延迟 import：保持 handleTool 可独立于传输使用
   return (async () => {
     const { Server } = await import('@modelcontextprotocol/sdk/server/index.js');
     const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
     const { ListToolsRequestSchema, CallToolRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
 
-    const server = new Server(
-      { name: 'ccu', version: '0.1.0' },
-      { capabilities: { tools: {} } },
+    const server = new Server({ name: 'ccu', version: '0.1.0' }, { capabilities: { tools: {} } });
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }) as never);
+    server.setRequestHandler(CallToolRequestSchema, async (req: { params: { name: string; arguments?: Record<string, unknown> } }) =>
+      handleTool(req.params.name, req.params.arguments || {}) as never,
     );
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
-    server.setRequestHandler(CallToolRequestSchema, async (req) => handleTool(req.params.name, req.params.arguments || {}));
     await server.connect(new StdioServerTransport());
     return server;
   })();

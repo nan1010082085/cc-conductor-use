@@ -9,8 +9,8 @@ beforeEach(() => {
   process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
 });
 
-const { createTask, getTask, updateTask } = await import('../src/store.js');
-const { createWorkspace, cleanupWorkspace, diffSummary, mergeTask } = await import('../src/workspace.js');
+const { createTask, getTask, updateTask } = await import('../src/store.ts');
+const { createWorkspace, cleanupWorkspace, diffSummary, mergeTask } = await import('../src/workspace.ts');
 
 function git(repo, ...args) {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

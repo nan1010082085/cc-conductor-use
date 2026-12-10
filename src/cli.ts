@@ -1,11 +1,11 @@
-import { createTask, getTask } from './store.js';
-import * as runner from './runner.js';
-import * as accept from './accept.js';
-import { mergeTask, diffSummary } from './workspace.js';
-import { loadConfig } from './config.js';
-import { listAgentCards } from './agents.js';
-import { openTask } from './desktop.js';
-import { registerAdapter, getAdapter } from './adapters/index.js';
+import { createTask, getTask } from './store.ts';
+import * as runner from './runner.ts';
+import * as accept from './accept.ts';
+import { mergeTask, diffSummary } from './workspace.ts';
+import { loadConfig } from './config.ts';
+import { listAgentCards } from './agents.ts';
+import { openTask } from './desktop.ts';
+import { registerAdapter } from './adapters/index.ts';
 
 if (process.env.CCU_FAKE_AGENT === '1') {
   registerAdapter({
@@ -24,21 +24,28 @@ if (process.env.CCU_FAKE_AGENT === '1') {
     supportsVr: false,
     buildCommand: () => ({
       cmd: process.execPath,
-      args: ['-e', "setTimeout(()=>{},2000)"],
+      args: ['-e', 'setTimeout(()=>{},2000)'],
       timeoutMs: 5000,
     }),
   });
 }
 
-function parseArgs(argv) {
-  const opts = { _: [] };
+interface Opts {
+  _: string[];
+  req?: string[];
+  accept?: string[];
+  [key: string]: unknown;
+}
+
+function parseArgs(argv: string[]): Opts {
+  const opts: Opts = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
       const key = a.slice(2);
       const val = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
       if (key === 'req' || key === 'accept') {
-        (opts[key] ??= []).push(val);
+        (opts[key] ??= []).push(String(val));
       } else {
         opts[key] = val;
       }
@@ -57,7 +64,7 @@ const USAGE = `用法:
   ccu accept <id> --note <text>    ccu feedback <id> -m <text>    ccu merge <id>
   ccu open <id>    ccu agents    ccu serve`;
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const [cmd, ...rest] = argv;
   const opts = parseArgs(rest);
   const id = opts._[0];
@@ -68,13 +75,13 @@ export async function main(argv = process.argv.slice(2)) {
     case 'dispatch': {
       const cfg = loadConfig();
       const task = createTask({
-        title: opts.title,
-        agent: opts.agent || 'codex',
-        repo: opts.repo,
+        title: String(opts.title ?? ''),
+        agent: opts.agent ? String(opts.agent) : 'codex',
+        repo: String(opts.repo ?? ''),
         requirements: opts.req || [],
         acceptance: opts.accept || [],
-        testCommand: opts.test,
-        previewCommand: opts.preview || null,
+        testCommand: String(opts.test ?? ''),
+        previewCommand: opts.preview ? String(opts.preview) : null,
         timeoutMs: opts.timeout ? Number(opts.timeout) : cfg.timeoutMs,
         maxRounds: cfg.maxRounds,
       });
@@ -104,12 +111,13 @@ export async function main(argv = process.argv.slice(2)) {
       console.log(accept.report(live()));
       break;
     case 'accept':
-      live(); accept.acceptTask(id, opts.note || '');
+      live();
+      accept.acceptTask(id, opts.note ? String(opts.note) : '');
       console.log(`${id} → passed`);
       break;
     case 'feedback': {
       live();
-      const t = await accept.rejectTask(id, opts.message || '');
+      const t = await accept.rejectTask(id, opts.message ? String(opts.message) : '');
       console.log(
         t.status === 'escalated'
           ? `${id} → 已升级人工裁决（返工 ${t.round - 1} 轮用尽，未再派发）`
@@ -132,7 +140,7 @@ export async function main(argv = process.argv.slice(2)) {
       break;
     }
     case 'serve': {
-      const { startMcpServer } = await import('./mcp.js');
+      const { startMcpServer } = await import('./mcp.ts');
       startMcpServer();
       break;
     }

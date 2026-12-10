@@ -9,11 +9,11 @@ beforeEach(() => {
   process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
 });
 
-const { createTask, getTask, taskDir } = await import('../src/store.js');
-const { dispatch, waitForTask } = await import('../src/runner.js');
-const { report, acceptTask, rejectTask } = await import('../src/accept.js');
-const { mergeTask, createWorkspace } = await import('../src/workspace.js');
-const { registerAdapter } = await import('../src/adapters/index.js');
+const { createTask, getTask, taskDir } = await import('../src/store.ts');
+const { dispatch, waitForTask } = await import('../src/runner.ts');
+const { report, acceptTask, rejectTask } = await import('../src/accept.ts');
+const { mergeTask, createWorkspace } = await import('../src/workspace.ts');
+const { registerAdapter } = await import('../src/adapters/index.ts');
 
 const CHANGE_SCRIPT =
   "const {execFileSync}=require('child_process');const fs=require('fs');" +

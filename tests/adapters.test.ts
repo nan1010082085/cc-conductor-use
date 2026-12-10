@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const { registerAdapter, getAdapter, listAdapters } = await import('../src/adapters/index.js');
+const { registerAdapter, getAdapter, listAdapters } = await import('../src/adapters/index.ts');
 
 const task = {
   id: '2026-12-10-abc123',
@@ -24,7 +24,7 @@ test('test_adapter_registry_roundtrip', () => {
 });
 
 test('test_codex_build_command_shape', async () => {
-  const codex = (await import('../src/adapters/codex.js')).default;
+  const codex = (await import('../src/adapters/codex.ts')).default;
   assert.equal(codex.name, 'codex');
   assert.deepEqual(codex.appNames, ['ChatGPT']);
   assert.equal(codex.supportsVr, true);
@@ -45,7 +45,7 @@ function writePromptFile() {
 }
 
 test('test_cursor_build_command_shape', async () => {
-  const a = (await import('../src/adapters/cursor.js')).default;
+  const a = (await import('../src/adapters/cursor.ts')).default;
   assert.equal(a.name, 'cursor');
   assert.deepEqual(a.appNames, ['Cursor']);
   assert.equal(a.supportsVr, false);
@@ -57,7 +57,7 @@ test('test_cursor_build_command_shape', async () => {
 });
 
 test('test_dsh_build_command_shape', async () => {
-  const a = (await import('../src/adapters/dsh.js')).default;
+  const a = (await import('../src/adapters/dsh.ts')).default;
   assert.equal(a.name, 'dsh');
   assert.deepEqual(a.appNames, ['DeepSeek Harness']);
   assert.equal(a.supportsVr, false);
@@ -69,7 +69,7 @@ test('test_dsh_build_command_shape', async () => {
 });
 
 test('test_claude_build_command_shape', async () => {
-  const a = (await import('../src/adapters/claude.js')).default;
+  const a = (await import('../src/adapters/claude.ts')).default;
   assert.equal(a.name, 'claude');
   assert.deepEqual(a.appNames, ['Claude']);
   assert.equal(a.supportsVr, true);
@@ -84,7 +84,7 @@ test('test_adapters_registered', () => {
   // 子进程隔离注册表：只 import index.js，断言四个内置适配器按序自动注册
   const out = execFileSync(
     process.execPath,
-    ['--input-type=module', '-e', "const {listAdapters} = await import('./src/adapters/index.js'); console.log(listAdapters().map(a=>a.name).join(','))"],
+    ['--input-type=module', '-e', "const {listAdapters} = await import('./src/adapters/index.ts'); console.log(listAdapters().map(a=>a.name).join(','))"],
     { cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8' },
   );
   assert.equal(out.trim(), 'codex,cursor,dsh,claude');

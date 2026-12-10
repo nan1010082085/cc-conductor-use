@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { registerAdapter } from './registry.js';
+import { registerAdapter, type Adapter } from './registry.ts';
 
-const adapter = {
+const adapter: Adapter = {
   name: 'dsh',
   appNames: ['DeepSeek Harness'],
   supportsVr: false,

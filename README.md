@@ -1,6 +1,24 @@
 # cc-conductor-use（ccu）
 
-给 Claude 的"派活+验收"之手：Claude 负责设计、拆解、验收、合并，真正动手的编码/测试活派给 **codex / cursor / dsh / claude** 等 agent 在独立 git worktree 里干——干完验（功能+界面双层）、验过合并回主分支、验不过打回返工（≤2 轮）。
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org)
+[![tests](https://img.shields.io/badge/tests-52%20passing-success)](#)
+
+**给 Claude 的"派活+验收"之手** — Let Claude orchestrate coding agents: dispatch, verify, rework, merge.
+
+Claude 负责设计、拆解、验收、合并；真正动手的编码/测试活派给 **codex / cursor / dsh / claude** 等 agent 在独立 git worktree 里干——干完验（功能+界面双层）、验过合并回主分支、验不过打回返工（≤2 轮）。
+
+**核心能力**
+
+| | |
+|---|---|
+| 📋 **任务书契约** | 派发内容 = 验收依据的同一份契约，派发后锁死，验收不加码 |
+| 🌳 **worktree 隔离** | 每任务独立分支干活，绝不碰主分支，验收通过才合并 |
+| ✅ **双层验收** | 测试 + diff 机器核对 ＋ 前端界面逐条截图对照原图，防 agent 假成功 |
+| 🔁 **打回返工** | 条目化意见喂回同一 agent，≤2 轮自动返工，超限升级人工 |
+| 🖥️ **桌面端旁观** | 一条命令打开 agent 桌面端到工作区看它干活 |
+| 🔌 **MCP 双端** | Claude Code / Claude Desktop 注册即用，CLI 独立可用 |
+| 👁️ **vr 看图编码** | 任务带参考图时经 vision-relay 喂给 agent，对着原图写代码 |
 
 ## 安装
 

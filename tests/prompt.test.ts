@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 
-const { buildPrompt } = await import('../src/prompt.js');
+const { buildPrompt } = await import('../src/prompt.ts');
 
 const task = {
   id: '2026-12-10-abc123',

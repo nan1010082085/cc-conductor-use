@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { getTask, updateTask, taskDir } from './store.js';
-import { createWorkspace } from './workspace.js';
-import { getAdapter } from './adapters/index.js';
-import { buildPrompt } from './prompt.js';
+import type { Task } from './store.ts';
+import { getTask, updateTask, taskDir } from './store.ts';
+import { createWorkspace } from './workspace.ts';
+import { getAdapter, type Adapter, type Command } from './adapters/index.ts';
+import { buildPrompt } from './prompt.ts';
 
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
-export function wrapCommand(cmdObj, task, adapter) {
+export function wrapCommand(cmdObj: Command, task: Task, adapter: Adapter): Command {
   if (!adapter.supportsVr) return cmdObj;
   const refs = path.join(taskDir(task.id), 'refs');
   const hasImage =
@@ -16,10 +17,10 @@ export function wrapCommand(cmdObj, task, adapter) {
     fs.readdirSync(refs).some((f) => IMAGE_EXT.includes(path.extname(f).toLowerCase()));
   if (!hasImage) return cmdObj;
   // vr 包裹（vision-relay）：vr <cmd> <args...> 透传启动，看图编码
-  return { cmd: 'vr', args: [cmdObj.cmd, ...cmdObj.args] };
+  return { cmd: 'vr', args: [cmdObj.cmd, ...cmdObj.args], timeoutMs: cmdObj.timeoutMs };
 }
 
-function alive(pid) {
+function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -29,28 +30,28 @@ function alive(pid) {
 }
 
 // 对账：supervisor 落盘的结果 → meta；僵尸 running 收尾
-export function settleFromSupervisor(task) {
+export function settleFromSupervisor(task: Task): Task {
   if (task.status !== 'running') return task;
   const sp = path.join(taskDir(task.id), 'status.json');
   if (fs.existsSync(sp)) {
-    const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
+    const s = JSON.parse(fs.readFileSync(sp, 'utf8')) as { status: string; pid?: number; lastError?: string };
     return updateTask(task.id, {
-      status: s.status,
+      status: s.status as Task['status'],
       pid: s.pid,
       ...(s.lastError ? { lastError: s.lastError } : {}),
     });
   }
-  if (task.pid && !alive(task.pid)) {
+  if (task.pid && !alive(task.pid as number)) {
     return updateTask(task.id, { status: 'rejected', lastError: 'orphaned run (supervisor died)' });
   }
   return task;
 }
 
-export async function dispatch(task) {
+export async function dispatch(task: Task): Promise<Task> {
   const dir = taskDir(task.id);
   const promptPath = path.join(dir, 'prompt.md');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(promptPath, buildPrompt(task, task.feedbackHistory || []), 'utf8');
+  fs.writeFileSync(promptPath, buildPrompt(task, (task.feedbackHistory as string[]) || []), 'utf8');
 
   let t = task;
   if (!t.workspace) t = createWorkspace(t);
@@ -62,7 +63,7 @@ export async function dispatch(task) {
   const job = {
     cmd: wrapped.cmd,
     args: wrapped.args,
-    cwd: t.workspace,
+    cwd: t.workspace!,
     logPath: path.join(dir, 'run.log'),
     statusFile: path.join(dir, 'status.json'),
     pidFile: path.join(dir, 'agent.pid'),
@@ -74,7 +75,7 @@ export async function dispatch(task) {
   if (fs.existsSync(job.statusFile)) fs.unlinkSync(job.statusFile);
 
   // 独立 supervisor：detached + unref，dispatch 即刻返回，收尾由 supervisor 落盘
-  const sup = spawn(process.execPath, [new URL('./supervisor.js', import.meta.url).pathname, jobPath], {
+  const sup = spawn(process.execPath, [new URL('./supervisor.ts', import.meta.url).pathname, jobPath], {
     detached: true,
     stdio: 'ignore',
   });
@@ -83,7 +84,7 @@ export async function dispatch(task) {
   return updateTask(t.id, { status: 'running', pid: sup.pid });
 }
 
-export async function dispatchFeedback(task, message) {
+export async function dispatchFeedback(task: Task, message: string): Promise<Task> {
   if (task.status === 'running') {
     throw new Error('cannot feedback while task is running — 等任务完成或超时后再打回，避免双 agent 互踩同一工作区');
   }
@@ -91,17 +92,17 @@ export async function dispatchFeedback(task, message) {
   if (round > task.maxRounds) {
     return updateTask(task.id, { status: 'escalated', round });
   }
-  const feedbackHistory = [...(task.feedbackHistory || []), message];
+  const feedbackHistory = [...((task.feedbackHistory as string[]) || []), message];
   const t = updateTask(task.id, { round, feedbackHistory });
   return dispatch(t);
 }
 
-export function status(task) {
+export function status(task: Task): { status: string; round: number; running: boolean } {
   const t = settleFromSupervisor(task);
   return { status: t.status, round: t.round, running: t.status === 'running' };
 }
 
-export function readLog(id, tail) {
+export function readLog(id: string, tail?: number): string {
   const logPath = path.join(taskDir(id), 'run.log');
   if (!fs.existsSync(logPath)) return '';
   const s = fs.readFileSync(logPath, 'utf8');
@@ -109,7 +110,7 @@ export function readLog(id, tail) {
   return s.split('\n').slice(-tail).join('\n');
 }
 
-export async function waitForTask(id, timeoutMs = 30 * 60 * 1000) {
+export async function waitForTask(id: string, timeoutMs = 30 * 60 * 1000): Promise<Task> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const t = settleFromSupervisor(getTask(id));

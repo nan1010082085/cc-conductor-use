@@ -8,10 +8,10 @@ beforeEach(() => {
   process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
 });
 
-const { handleTool } = await import('../src/mcp.js');
-const { listTasks, getTask } = await import('../src/store.js');
-const { waitForTask } = await import('../src/runner.js');
-const { registerAdapter } = await import('../src/adapters/index.js');
+const { handleTool } = await import('../src/mcp.ts');
+const { listTasks, getTask } = await import('../src/store.ts');
+const { waitForTask } = await import('../src/runner.ts');
+const { registerAdapter } = await import('../src/adapters/index.ts');
 
 registerAdapter({
   name: 'fake-ok',

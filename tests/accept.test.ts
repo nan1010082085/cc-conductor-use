@@ -9,10 +9,10 @@ beforeEach(() => {
   process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
 });
 
-const { createTask, getTask, updateTask, taskDir } = await import('../src/store.js');
-const { runTests, report, acceptTask, rejectTask } = await import('../src/accept.js');
-const { dispatch, waitForTask } = await import('../src/runner.js');
-const { registerAdapter } = await import('../src/adapters/index.js');
+const { createTask, getTask, updateTask, taskDir } = await import('../src/store.ts');
+const { runTests, report, acceptTask, rejectTask } = await import('../src/accept.ts');
+const { dispatch, waitForTask } = await import('../src/runner.ts');
+const { registerAdapter } = await import('../src/adapters/index.ts');
 
 registerAdapter({
   name: 'fake-ok',
@@ -63,7 +63,7 @@ function mkGitTaskWithChange() {
   git(t.workspace, 'commit', '-m', 'add b');
   return t;
 }
-const workspaceModule = await import('../src/workspace.js');
+const workspaceModule = await import('../src/workspace.ts');
 
 test('test_run_tests_ok_and_fail', () => {
   const ok = runTests(mkTask({ testCommand: 'node -e "process.exit(0)"' }));

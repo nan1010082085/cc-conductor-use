@@ -8,9 +8,9 @@ beforeEach(() => {
   process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
 });
 
-const { createTask, getTask, updateTask, taskDir } = await import('../src/store.js');
-const { dispatch, dispatchFeedback, status, readLog, waitForTask, wrapCommand } = await import('../src/runner.js');
-const { registerAdapter } = await import('../src/adapters/index.js');
+const { createTask, getTask, updateTask, taskDir } = await import('../src/store.ts');
+const { dispatch, dispatchFeedback, status, readLog, waitForTask, wrapCommand } = await import('../src/runner.ts');
+const { registerAdapter } = await import('../src/adapters/index.ts');
 
 const OK_SCRIPT = "const fs=require('fs');fs.writeFileSync('ran.txt','ok');console.log('fake done');setTimeout(()=>{},100)";
 

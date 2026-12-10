@@ -1,5 +1,7 @@
-export function buildPrompt(task, feedbackHistory = []) {
-  const lines = [];
+import type { Task } from './store.ts';
+
+export function buildPrompt(task: Task, feedbackHistory: string[] = []): string {
+  const lines: string[] = [];
   lines.push(`# 任务：${task.title}`);
   if (task.workspace) lines.push(`（工作区：${task.workspace}${task.branch ? `，分支：${task.branch}` : ''}）`);
   lines.push('');

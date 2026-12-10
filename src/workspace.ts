@@ -1,12 +1,12 @@
-import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { updateTask } from './store.js';
+import type { Task } from './store.ts';
+import { updateTask } from './store.ts';
 
-function git(repo, ...args) {
+function git(repo: string, ...args: string[]): string {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function isGitRepo(dir) {
+function isGitRepo(dir: string): boolean {
   try {
     git(dir, 'rev-parse', '--is-inside-work-tree');
     return true;
@@ -15,7 +15,7 @@ function isGitRepo(dir) {
   }
 }
 
-export function resolveBaseBranch(repo) {
+export function resolveBaseBranch(repo: string): string {
   try {
     return git(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   } catch {
@@ -23,7 +23,7 @@ export function resolveBaseBranch(repo) {
   }
 }
 
-export function createWorkspace(task) {
+export function createWorkspace(task: Task): Task {
   const repo = task.repo.replace(/\/+$/, '');
   if (!isGitRepo(repo)) {
     return updateTask(task.id, { workspace: repo, branch: null, baseBranch: null });
@@ -36,7 +36,7 @@ export function createWorkspace(task) {
   return updateTask(task.id, { workspace, branch, baseBranch });
 }
 
-export function cleanupWorkspace(task) {
+export function cleanupWorkspace(task: Task): void {
   if (!task.branch || !task.workspace) return;
   try {
     git(task.repo, 'worktree', 'remove', task.workspace);
@@ -50,19 +50,19 @@ export function cleanupWorkspace(task) {
   }
 }
 
-export function diffSummary(task) {
+export function diffSummary(task: Task): string {
   if (!task.branch) return '';
   const base = task.baseBranch || resolveBaseBranch(task.repo);
   let out = '';
   // 已提交 + 未提交（已跟踪）改动：工作树 对比 base
   try {
-    out += git(task.workspace, 'diff', base, '--stat');
+    out += git(task.workspace!, 'diff', base, '--stat');
   } catch {
     /* 非 git 工作区 */
   }
   // 未跟踪文件（agent 常新建文件不 add）
   try {
-    const st = git(task.workspace, 'status', '--porcelain').trim();
+    const st = git(task.workspace!, 'status', '--porcelain').trim();
     if (st) out += `\n[未跟踪/未提交]\n${st}\n`;
   } catch {
     /* 忽略 */
@@ -70,7 +70,7 @@ export function diffSummary(task) {
   return out;
 }
 
-export function mergeTask(task) {
+export function mergeTask(task: Task): void {
   if (task.status !== 'passed') {
     throw new Error(`merge refused: task ${task.id} status is '${task.status}', only 'passed' can merge`);
   }
@@ -90,6 +90,7 @@ export function mergeTask(task) {
     } catch {
       /* 无合并可中止 */
     }
-    throw new Error(`merge failed for ${task.id}（已自动 abort，仓库干净）: ${e.stderr || e.message}`);
+    const err = e as { stderr?: string; message?: string };
+    throw new Error(`merge failed for ${task.id}（已自动 abort，仓库干净）: ${err.stderr || err.message}`);
   }
 }

@@ -17,8 +17,8 @@ const base = {
   testCommand: 'npm test',
 };
 
-const { createTask, getTask, updateTask, listTasks, taskDir } = await import('../src/store.js');
-const { acceptTask } = await import('../src/accept.js');
+const { createTask, getTask, updateTask, listTasks, taskDir } = await import('../src/store.ts');
+const { acceptTask } = await import('../src/accept.ts');
 
 test('test_create_task_persists_meta', () => {
   const task = createTask(base);
