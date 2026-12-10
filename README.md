@@ -1,69 +1,80 @@
-# cc-conductor-use（ccu）
+# cc-conductor-use (ccu)
+
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org)
+[![typescript](https://img.shields.io/badge/TypeScript-strict-blue)](tsconfig.json)
 [![tests](https://img.shields.io/badge/tests-52%20passing-success)](#)
 
-**给 Claude 的"派活+验收"之手** — Let Claude orchestrate coding agents: dispatch, verify, rework, merge.
+**Give Claude a hand for dispatching and reviewing work** — Let Claude orchestrate coding agents: dispatch, verify, rework, merge.
 
-Claude 负责设计、拆解、验收、合并；真正动手的编码/测试活派给 **codex / cursor / dsh / claude** 等 agent 在独立 git worktree 里干——干完验（功能+界面双层）、验过合并回主分支、验不过打回返工（≤2 轮）。
+Claude owns design, decomposition, acceptance and merging. The hands-on coding/testing work goes to **codex / cursor / dsh / claude** agents running in isolated git worktrees — verified on two layers (function + UI), merged to the main branch when they pass, sent back for rework when they don't (≤ 2 rounds).
 
-**核心能力**
+## Highlights
 
 | | |
 |---|---|
-| 📋 **任务书契约** | 派发内容 = 验收依据的同一份契约，派发后锁死，验收不加码 |
-| 🌳 **worktree 隔离** | 每任务独立分支干活，绝不碰主分支，验收通过才合并 |
-| ✅ **双层验收** | 测试 + diff 机器核对 ＋ 前端界面逐条截图对照原图，防 agent 假成功 |
-| 🔁 **打回返工** | 条目化意见喂回同一 agent，≤2 轮自动返工，超限升级人工 |
-| 🖥️ **桌面端旁观** | 一条命令打开 agent 桌面端到工作区看它干活 |
-| 🔌 **MCP 双端** | Claude Code / Claude Desktop 注册即用，CLI 独立可用 |
-| 👁️ **vr 看图编码** | 任务带参考图时经 vision-relay 喂给 agent，对着原图写代码 |
+| 📋 **Task brief as contract** | The dispatch payload *is* the acceptance checklist — frozen after dispatch, never judged against new standards |
+| 🌳 **Worktree isolation** | Every task works on its own branch, never touches main; merge only after acceptance |
+| ✅ **Two-layer acceptance** | Tests + diff machine checks, plus per-criterion UI screenshots compared against your reference image — no fake "done" |
+| 🔁 **Rework loop** | Itemized feedback fed back to the same agent, ≤ 2 automatic rounds, escalation for human arbitration |
+| 🖥️ **Desktop side-by-side** | One command opens the agent's desktop app on the task workspace to watch it work |
+| 🔌 **MCP, both surfaces** | Registers with Claude Code & Claude Desktop; CLI works standalone |
+| 👁️ **vr image-aware coding** | Reference images fed to the agent via vision-relay — it codes against your mockup |
+| ⚡ **TypeScript** | Strict-typed contracts (Task / Adapter / state machine), zero build step (Node 24 native) |
 
-## 安装
+## Install
 
 ```bash
 git clone https://github.com/nan1010082085/cc-conductor-use && cd cc-conductor-use
 npm install
-npm link          # 之后可直接用 ccu 命令；或始终用 node bin/ccu.js
+npm link          # then the ccu command is available; or always use node bin/ccu.js
 ```
 
-## 注册到 Claude（Claude Code + Claude Desktop）
+## Register with Claude (Claude Code + Claude Desktop)
 
 ```bash
 scripts/register-mcp.sh
 ```
 
-幂等注册 `ccu serve`（MCP stdio server）到 `~/.claude.json` 与 Claude Desktop 配置，并安装指挥 skill 到 `~/.claude/skills/ccu-control/`。重启 Claude Code / Claude Desktop 后生效。
+Idempotently registers `ccu serve` (MCP stdio server) into `~/.claude.json` and the Claude Desktop config, and installs the `ccu-control` dispatch skill into `~/.claude/skills/`. Restart Claude Code / Claude Desktop to activate.
 
-## CLI 用法
+## CLI usage
 
 ```bash
-ccu dispatch --repo /path/to/repo --title "改 UserCard 响应式" \
-  --req "375px 单列" --req "头像 48px" \
-  --accept "[功能] vitest 全过" --accept "[UI] 与原图一致" \
-  --test "npm test" --preview "npm run dev"     # --agent 缺省 codex
-ccu status <id>        # 状态 + 轮次
-ccu log <id> --tail 50 # agent 过程输出
-ccu report <id>        # 验收报告（功能/界面两段 + diff + 测试）
-ccu accept <id> --note "双过"     # 验收通过
-ccu feedback <id> -m "条目1 未达标：…"   # 打回返工
-ccu merge <id>         # 合并回主分支（仅 passed）
-ccu open <id>          # 桌面端旁观
-ccu agents             # agent 注册清单
+ccu dispatch --repo /path/to/repo --title "Make UserCard responsive" \
+  --req "single column at 375px" --req "avatar 48px" \
+  --accept "[function] all vitest pass" --accept "[UI] matches the mockup" \
+  --test "npm test" --preview "npm run dev"     # --agent defaults to codex
+ccu status <id>        # status + round
+ccu log <id> --tail 50 # agent output
+ccu report <id>        # acceptance report (function/UI sections + diff + tests)
+ccu accept <id> --note "both layers pass"     # acceptance passed
+ccu feedback <id> -m "item 1 not met: ..."   # send back for rework
+ccu merge <id>         # merge back to main (passed only)
+ccu open <id>          # open the desktop app to watch
+ccu agents             # agent registry
 ```
 
-## 完整使用示例（Claude 里说人话即可）
+## Full example (just talk to Claude)
 
 ```
-你：把 UserCard 改成响应式，派给 cursor（附原图）
-Claude：拆解 → 写任务书（[UI] 条目对照原图，图落 refs/）→ ccu_dispatch
-       → ccu_status 盯进度 → ccu_report + 截图核对
-       → 双过：ccu_accept → ccu_merge ✓（或：ccu_feedback 附截图打回）
+You: Make UserCard responsive, dispatch to cursor (mockup attached)
+Claude: decomposes → writes task brief ([UI] criteria against your mockup, image into refs/)
+       → ccu_dispatch → ccu_status polling → ccu_report + screenshot checks
+       → both pass: ccu_accept → ccu_merge ✓  (or: ccu_feedback with screenshots)
 ```
 
-## 设计文档
+## Development
 
-- [设计 spec](docs/superpowers/specs/2026-12-10-cc-conductor-use-design.md)
-- [实施计划](docs/superpowers/plans/2026-12-10-cc-conductor-use-orchestrator.md)
-- [agent CLI 校准笔记](docs/adapters-notes.md)
+```bash
+npm test        # 52 tests (node --test, native TypeScript)
+npm run typecheck
+```
+
+## Documents
+
+- [Design spec (zh)](docs/superpowers/specs/2026-12-10-cc-conductor-use-design.md)
+- [Implementation plan (zh)](docs/superpowers/plans/2026-12-10-cc-conductor-use-orchestrator.md)
+- [Agent CLI calibration notes](docs/adapters-notes.md)
