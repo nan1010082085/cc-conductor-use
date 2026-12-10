@@ -79,6 +79,16 @@ export function mergeTask(task: Task): void {
   }
   const base = task.baseBranch || resolveBaseBranch(task.repo);
   try {
+    // 封存：真实 agent 常不 commit——合并前把工作区未提交/未跟踪改动收进分支
+    try {
+      const dirty = git(task.workspace!, 'status', '--porcelain').trim();
+      if (dirty) {
+        git(task.workspace!, 'add', '-A');
+        git(task.workspace!, '-c', 'user.email=ccu@local', '-c', 'user.name=ccu', 'commit', '-m', `ccu: seal task ${task.id}`);
+      }
+    } catch {
+      /* 工作区非 git 或无可提交 */
+    }
     if (git(task.repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim() !== base) {
       git(task.repo, 'checkout', base);
     }

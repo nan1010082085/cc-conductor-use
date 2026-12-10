@@ -125,6 +125,20 @@ test('test_merge_conflict_aborts_cleanly', () => {
   assert.ok(!fs.readFileSync(path.join(repo, 'f.txt'), 'utf8').includes('<<<<<<<'), '不得残留冲突标记');
 });
 
+test('test_merge_seals_uncommitted_work', () => {
+  // 真实 agent 不 commit（真实冒烟实证）：merge 前必须把工作区未提交/未跟踪改动封存进分支
+  const repo = mkRepo();
+  const task = createWorkspace(mkTask(repo));
+  fs.writeFileSync(path.join(task.workspace!, 'uncommitted.js'), 'module.exports = 1');
+  fs.writeFileSync(path.join(task.workspace, 'a.txt'), 'edited without commit');
+  updateTask(task.id, { status: 'running' });
+  updateTask(task.id, { status: 'done' });
+  updateTask(task.id, { status: 'passed' });
+  mergeTask(getTask(task.id));
+  assert.equal(fs.readFileSync(path.join(repo, 'uncommitted.js'), 'utf8'), 'module.exports = 1');
+  assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'edited without commit');
+});
+
 test('test_merge_target_pinned_at_workspace_creation', () => {
   const repo = mkRepo();
   const task = createWorkspace(mkTask(repo));
