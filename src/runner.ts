@@ -75,7 +75,12 @@ export async function dispatch(task: Task): Promise<Task> {
   if (fs.existsSync(job.statusFile)) fs.unlinkSync(job.statusFile);
 
   // 独立 supervisor：detached + unref，dispatch 即刻返回，收尾由 supervisor 落盘
-  const sup = spawn(process.execPath, [new URL('./supervisor.ts', import.meta.url).pathname, jobPath], {
+  // （dev 跑 src/supervisor.ts，发布跑 dist/supervisor.js，按同目录存在性选择）
+  const here = new URL('.', import.meta.url).pathname;
+  const supervisorPath = fs.existsSync(path.join(here, 'supervisor.ts'))
+    ? path.join(here, 'supervisor.ts')
+    : path.join(here, 'supervisor.js');
+  const sup = spawn(process.execPath, [supervisorPath, jobPath], {
     detached: true,
     stdio: 'ignore',
   });

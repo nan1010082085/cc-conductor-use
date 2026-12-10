@@ -1,14 +1,17 @@
 {
   "name": "cc-conductor-use",
   "version": "0.1.0",
-  "description": "ccu — dispatch coding/testing tasks from Claude to coding agents (codex/cursor/dsh/claude): task briefs, git worktrees, dual acceptance (function + UI), rework loop, merge",
+  "description": "Give Claude a hand: dispatch coding/testing tasks to codex/cursor/dsh/claude agents in git worktrees, verify (tests + UI screenshots), send back for rework, merge what passes. CLI + MCP.",
   "type": "module",
   "bin": {
     "ccu": "bin/ccu.js"
   },
   "scripts": {
     "test": "node --test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('fs').copyFileSync('src/agents.default.json','dist/agents.default.json')\"",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "prepare": "npm run build"
   },
   "engines": {
     "node": ">=18"
@@ -20,5 +23,33 @@
   "devDependencies": {
     "typescript": "^5.9.0",
     "@types/node": "^24.0.0"
-  }
+  },
+  "keywords": [
+    "ai-agents",
+    "agent-orchestration",
+    "claude-code",
+    "mcp",
+    "codex",
+    "cursor",
+    "cli",
+    "automation",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nan1010082085/cc-conductor-use.git"
+  },
+  "homepage": "https://github.com/nan1010082085/cc-conductor-use#readme",
+  "bugs": {
+    "url": "https://github.com/nan1010082085/cc-conductor-use/issues"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "skill",
+    "scripts",
+    "README.md",
+    "README.zh-CN.md",
+    "docs/adapters-notes.md"
+  ]
 }

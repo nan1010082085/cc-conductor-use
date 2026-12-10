@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { main } from '../src/cli.ts';
+import { main } from '../dist/cli.js';
 
 main().catch((e) => {
   console.error(String(e.message || e));
