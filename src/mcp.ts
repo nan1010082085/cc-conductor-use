@@ -124,6 +124,11 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'ccu_channel_list',
+    description: '列出协作通道（同一工作区可挂多个 agent——多 agent 协作；含各自轮次与状态）',
+    inputSchema: { type: 'object', properties: { workspace: { type: 'string' } } },
+  },
+  {
     name: 'ccu_agents',
     description: '列出可派发的 agent 清单（名称/CLI/桌面 app/vr 支持）',
     inputSchema: { type: 'object', properties: {} },
@@ -223,6 +228,8 @@ export async function handleTool(name: string, args: Record<string, unknown> = {
       }
       case 'ccu_channel_log':
         return ok(channel.log(String(args.id), args.tail ? Number(args.tail) : undefined));
+      case 'ccu_channel_list':
+        return ok(JSON.stringify(channel.listChannels(args.workspace ? String(args.workspace) : undefined).map((c) => ({ id: c.id, agent: c.agent, workspace: c.workspace, turns: c.turns.length, last: c.turns[c.turns.length - 1]?.status })), null, 2));
       case 'ccu_agents':
         return ok(JSON.stringify(listAgentCards(), null, 2));
       default:

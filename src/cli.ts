@@ -154,9 +154,17 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         console.log(ch.id);
       } else if (sub === 'send') {
         const msg = r.slice(1).join(' ');
-        const r2 = await channel.send(cid, msg);
+        const r2 = await channel.send(cid, msg, { ...(opts.visible ? { visible: true } : {}) });
         console.log(`[${r2.status}]`);
         console.log(r2.reply);
+      } else if (sub === 'list') {
+        const rows = channel.listChannels(opts.workspace ? String(opts.workspace) : undefined);
+        for (const c of rows) {
+          const last = c.turns[c.turns.length - 1];
+          console.log(`${c.id}  ${c.agent}  @ ${c.workspace}  轮次:${c.turns.length}  最近:${last ? last.status : '-'}`);
+        }
+      } else if (sub === 'watch') {
+        await channel.watch(cid);
       } else if (sub === 'log') {
         console.log(channel.log(cid, opts.tail ? Number(opts.tail) : undefined));
       } else {

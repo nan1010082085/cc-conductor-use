@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { ccuHome, type Task } from './store.ts';
 import { getAdapter } from './adapters/index.ts';
+import { launchVisible } from './visible.ts';
 
 export interface ChannelTurn {
   n: number;
@@ -70,7 +71,7 @@ function alive(pid: number): boolean {
   }
 }
 
-export async function send(id: string, message: string, opts: { timeoutMs?: number; resume?: boolean } = {}): Promise<{ status: string; reply: string }> {
+export async function send(id: string, message: string, opts: { timeoutMs?: number; resume?: boolean; visible?: boolean } = {}): Promise<{ status: string; reply: string }> {
   const ch = getChannel(id);
   const n = ch.turns.length + 1;
   const useResume = opts.resume ?? ch.turns.length > 0;
@@ -90,6 +91,20 @@ export async function send(id: string, message: string, opts: { timeoutMs?: numb
 
   ch.turns.push({ n, message, status: 'running', startedAt: new Date().toISOString() });
   saveChannel(ch);
+
+  if (opts.visible) {
+    // 可见工作：agent 在真实 Terminal 窗口里干活（输入输出肉眼可见），tee 同步落日志
+    launchVisible(cmdObj.cmd, cmdObj.args, { cwd: ch.workspace, logPath });
+    const status = await waitExitMark(logPath, timeoutMs);
+    const cur0 = getChannel(id);
+    const t0 = cur0.turns.find((x) => x.n === n);
+    if (t0) {
+      t0.status = status as ChannelTurn['status'];
+      t0.endedAt = new Date().toISOString();
+    }
+    saveChannel(cur0);
+    return { status, reply: readTurnLog(id, n) };
+  }
 
   const logFd = fs.openSync(logPath, 'a');
   const proc = spawn(cmdObj.cmd, cmdObj.args, {
@@ -147,6 +162,23 @@ export async function send(id: string, message: string, opts: { timeoutMs?: numb
   return { status, reply: readTurnLog(id, n) };
 }
 
+async function waitExitMark(logPath: string, timeoutMs: number): Promise<string> {
+  // 可见模式收尾：轮询日志里的 CCU_EXIT_<code> 标记
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(logPath)) {
+      const s = fs.readFileSync(logPath, 'utf8');
+      const m = s.match(/^CCU_EXIT_(\d+)/m);
+      if (m) {
+        fs.writeFileSync(logPath, s.replace(/^CCU_EXIT_\d+\n?/m, ''), 'utf8');
+        return Number(m[1]) === 0 ? 'done' : 'rejected';
+      }
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return 'timeout';
+}
+
 export function readTurnLog(id: string, n: number): string {
   const p = path.join(channelDir(id), 'turns', `${n}.log`);
   if (fs.existsSync(p)) return fs.readFileSync(p, 'utf8');
@@ -173,4 +205,56 @@ export function log(id: string, tail?: number): string {
   const s = lines.join('\n');
   if (!tail || tail <= 0) return s;
   return s.split('\n').slice(-tail).join('\n');
+}
+
+
+export function listChannels(workspace?: string): Channel[] {
+  const root = path.join(ccuHome(), 'channels');
+  if (!fs.existsSync(root)) return [];
+  return fs
+    .readdirSync(root)
+    .map((id) => {
+      try {
+        return getChannel(id);
+      } catch {
+        return null;
+      }
+    })
+    .filter((c): c is Channel => c !== null)
+    .filter((c) => (workspace ? c.workspace === workspace : true));
+}
+
+/** 实时观看：打印已发消息并跟随当前轮 agent 输出流，直到本轮结束 */
+export async function watch(id: string, out: (line: string) => void = console.log): Promise<void> {
+  out(`─── 观看通道 ${id} ───`);
+  for (;;) {
+    const ch = getChannel(id);
+    const cur = ch.turns[ch.turns.length - 1];
+    if (!cur) {
+      await new Promise((r) => setTimeout(r, 500));
+      continue;
+    }
+    out(`\n▶ 我发给 ${ch.agent}：\n${cur.message}`);
+    const logPath = path.join(channelDir(id), 'turns', `${cur.n}.log`);
+    let pos = 0;
+    out(`\n◀ ${ch.agent} 输出（实时）：`);
+    let lastStatus = 'running';
+    for (;;) {
+      const c2 = getChannel(id).turns.find((x) => x.n === cur.n);
+      if (fs.existsSync(logPath)) {
+        const s = fs.readFileSync(logPath, 'utf8');
+        if (s.length > pos) {
+          s.slice(pos).split('\n').filter(Boolean).forEach(out);
+          pos = s.length;
+        }
+      }
+      if (c2 && c2.status !== 'running') {
+        lastStatus = c2.status;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    out(`\n（第 ${cur.n} 轮 ${lastStatus}，继续等下一条…Ctrl+C 退出）`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
 }
