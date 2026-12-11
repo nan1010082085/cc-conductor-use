@@ -6,6 +6,7 @@ import { getTask, updateTask, taskDir } from './store.ts';
 import { currentBranch, resolveBaseBranch, headSha } from './workspace.ts';
 import { getAdapter, type Adapter, type Command } from './adapters/index.ts';
 import { buildPrompt } from './prompt.ts';
+import { createChannel, send as channelSend, saveChannel } from './channel.ts';
 
 const IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
@@ -96,7 +97,12 @@ export async function dispatch(task: Task): Promise<Task> {
   });
   sup.unref();
 
-  return updateTask(t.id, { status: 'running', pid: sup.pid });
+  // 通道化：首轮=任务书派发，登记进通道（后续打回在同一会话内追问）
+  const ch = createChannel({ agent: t.agent, workspace: t.workspace!, title: t.title, timeoutMs: t.timeoutMs, taskId: t.id });
+  ch.turns.push({ n: 1, message: buildPrompt(t, (t.feedbackHistory as string[]) || []), status: 'running', startedAt: new Date().toISOString() });
+  saveChannel(ch);
+
+  return updateTask(t.id, { status: 'running', pid: sup.pid, channelId: ch.id });
 }
 
 export async function dispatchFeedback(task: Task, message: string): Promise<Task> {
@@ -108,8 +114,12 @@ export async function dispatchFeedback(task: Task, message: string): Promise<Tas
     return updateTask(task.id, { status: 'escalated', round });
   }
   const feedbackHistory = [...((task.feedbackHistory as string[]) || []), message];
-  const t = updateTask(task.id, { round, feedbackHistory });
-  return dispatch(t);
+  // 通道化：打回 = 同一会话内追问（agent 原生 resume/continue），不重开新会话
+  let t = updateTask(task.id, { round, feedbackHistory, status: 'running' });
+  const chId = (t.channelId as string) ?? createChannel({ agent: t.agent, workspace: t.workspace!, title: t.title, timeoutMs: t.timeoutMs, taskId: t.id }).id;
+  const r = await channelSend(chId, message, { timeoutMs: t.timeoutMs, resume: true });
+  const status = r.status === 'done' ? 'done' : r.status === 'timeout' ? 'timeout' : 'rejected';
+  return updateTask(t.id, { status, lastError: status === 'done' ? undefined : `turn ${round} ${status}` });
 }
 
 export function status(task: Task): { status: string; round: number; running: boolean } {

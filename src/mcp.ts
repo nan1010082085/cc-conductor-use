@@ -6,6 +6,7 @@ import { mergeTask } from './workspace.ts';
 import { listAgentCards } from './agents.ts';
 import { openTask } from './desktop.ts';
 import { loadConfig } from './config.ts';
+import * as channel from './channel.ts';
 
 const live = (id: string): Task => runner.settleFromSupervisor(getTask(id));
 
@@ -88,6 +89,39 @@ export const TOOLS: ToolDef[] = [
     name: 'ccu_open',
     description: '把 agent 桌面端打开到任务工作区旁观（只看不干）',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'ccu_channel_create',
+    description:
+      '开一条 Claude⇄agent 持续会话通道（同一会话内可反复追问/改指令——这才是"操作 agent"）。' +
+      '派给 agent 的后续消息走会话续接，不开新会话。' + DISPATCH_DISCIPLINE,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'codex/cursor/dsh/claude，缺省 codex' },
+        workspace: { type: 'string', description: '工作区目录（agent 会话绑定它）' },
+        title: { type: 'string' },
+      },
+      required: ['workspace'],
+    },
+  },
+  {
+    name: 'ccu_channel_send',
+    description: '向通道发一条消息并等待本轮回复（第 2 轮起自动走会话续接 resume/continue）',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, message: { type: 'string' }, timeoutMs: { type: 'number' } },
+      required: ['id', 'message'],
+    },
+  },
+  {
+    name: 'ccu_channel_log',
+    description: '读通道完整对话 transcript（我发的消息 + agent 每轮回复）',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, tail: { type: 'number' } },
+      required: ['id'],
+    },
   },
   {
     name: 'ccu_agents',
@@ -173,6 +207,22 @@ export async function handleTool(name: string, args: Record<string, unknown> = {
         openTask(t);
         return ok(`已打开 ${t.agent} 桌面端到任务工作区`);
       }
+      case 'ccu_channel_create': {
+        const ch = channel.createChannel({
+          agent: String(args.agent ?? 'codex'),
+          workspace: String(args.workspace),
+          title: String(args.title ?? ''),
+        });
+        return ok(`通道已开：${ch.id}（${ch.agent} @ ${ch.workspace}）`);
+      }
+      case 'ccu_channel_send': {
+        const r = await channel.send(String(args.id), String(args.message), {
+          ...(args.timeoutMs ? { timeoutMs: Number(args.timeoutMs) } : {}),
+        });
+        return ok(`[${r.status}]\n${r.reply}`);
+      }
+      case 'ccu_channel_log':
+        return ok(channel.log(String(args.id), args.tail ? Number(args.tail) : undefined));
       case 'ccu_agents':
         return ok(JSON.stringify(listAgentCards(), null, 2));
       default:

@@ -95,3 +95,15 @@ test('test_adapters_registered', () => {
   );
   assert.equal(out.trim(), 'codex,cursor,dsh,claude');
 });
+
+test('test_followup_commands_use_session_resume', async () => {
+  // 通道连续性：第 2 轮起必须走会话续接（resume/continue），不是重开新会话
+  const promptPath = writePromptFile();
+  const codex = (await import('../src/adapters/codex.ts')).default;
+  const fc = codex.buildFollowUpCommand!(task, promptPath);
+  assert.ok(fc.args.includes('resume'), `codex 续聊应走 resume: ${JSON.stringify(fc.args)}`);
+  const claude = (await import('../src/adapters/claude.ts')).default;
+  assert.ok(claude.buildFollowUpCommand!(task, promptPath).args.includes('--continue'));
+  const cursor = (await import('../src/adapters/cursor.ts')).default;
+  assert.ok(cursor.buildFollowUpCommand!(task, promptPath).args.includes('--continue'));
+});

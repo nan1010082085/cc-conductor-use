@@ -34,7 +34,14 @@ previewCommand: npm run dev   # 含 [UI] 条目时必填
 6. **验收通过（功能+界面双过）后直接 `ccu merge` 合并回主分支**，不逐单等用户
 7. 想让用户旁观时 `ccu open`（桌面端只看不干）
 
+## 通道（操作 agent 的正确姿势）
+
+- `ccu_channel_create` 开持续会话 → `ccu_channel_send` 反复发消息（第 2 轮起自动会话续接，不开新会话）→ `ccu_channel_log` 看 transcript
+- 任务打回也是通道追问（同一会话，agent 记得前文）；改需求/追问细节直接 send，不要重开任务
+- 需要真正"操作 agent"（中途改指令、追问、加需求）时用通道，一次性任务才用 dispatch
+
 ## 工具对应
 
 `ccu_dispatch` → 派发 | `ccu_status`/`ccu_log` → 监控 | `ccu_report` → 验收材料
 `ccu_accept` / `ccu_feedback` → 验收结论 | `ccu_merge` → 合并 | `ccu_open` → 旁观 | `ccu_agents` → 清单
+`ccu_channel_create/send/log` → 持续会话通道（操作 agent）

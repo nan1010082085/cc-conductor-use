@@ -6,6 +6,7 @@ import { loadConfig } from './config.ts';
 import { listAgentCards } from './agents.ts';
 import { openTask } from './desktop.ts';
 import { registerAdapter } from './adapters/index.ts';
+import * as channel from './channel.ts';
 
 if (process.env.CCU_FAKE_AGENT === '1') {
   registerAdapter({
@@ -62,7 +63,8 @@ const USAGE = `用法:
   ccu dispatch [--agent <n>] --repo <path> [--workspace <dir>] --title <t> --req <r> [--req ...] --accept <a> [--accept ...] --test <cmd> [--preview <cmd>] [--timeout <ms>]
   ccu status <id>    ccu log <id> [--tail N]    ccu test <id>    ccu diff <id>    ccu report <id>
   ccu accept <id> --note <text>    ccu feedback <id> -m <text>    ccu merge <id>
-  ccu open <id>    ccu agents    ccu serve`;
+  ccu open <id>    ccu agents    ccu serve
+  ccu channel create [--agent n] --workspace <dir> [--title t]   ccu channel send <id> <消息...>   ccu channel log <id>`;
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const [cmd, ...rest] = argv;
@@ -137,6 +139,29 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       const cards = listAgentCards();
       for (const [name, c] of Object.entries(cards)) {
         console.log(`${name} — CLI: ${c.cli} | 桌面端: ${(c.appNames || []).join(',')} | vr: ${!!c.supportsVr}`);
+      }
+      break;
+    }
+    case 'channel': {
+      const [sub, ...r] = rest;
+      const cid = r[0];
+      if (sub === 'create') {
+        const ch = channel.createChannel({
+          agent: opts.agent ? String(opts.agent) : 'codex',
+          workspace: String(opts.workspace ?? opts.repo ?? ''),
+          title: String(opts.title ?? ''),
+        });
+        console.log(ch.id);
+      } else if (sub === 'send') {
+        const msg = r.slice(1).join(' ');
+        const r2 = await channel.send(cid, msg);
+        console.log(`[${r2.status}]`);
+        console.log(r2.reply);
+      } else if (sub === 'log') {
+        console.log(channel.log(cid, opts.tail ? Number(opts.tail) : undefined));
+      } else {
+        console.log('用法: ccu channel create [--agent n] --workspace <dir> [--title t] | ccu channel send <id> <消息...> | ccu channel log <id>');
+        process.exitCode = 1;
       }
       break;
     }

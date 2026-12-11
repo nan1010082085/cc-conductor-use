@@ -119,7 +119,7 @@ test('test_reject_dispatches_feedback', async () => {
   await waitForTask(t.id, 10000);
   const after = await rejectTask(t.id, '要求2 未实现');
   assert.equal(after.round, 1);
-  assert.equal(after.status, 'running');
-  await waitForTask(t.id, 10000);
-  assert.ok(fs.readFileSync(path.join(taskDir(t.id), 'prompt.md'), 'utf8').includes('要求2 未实现'));
+  assert.equal(after.status, 'done', '通道追问完成');
+  const { log: chLog } = await import('../src/channel.ts');
+  assert.ok(chLog(after.channelId).includes('要求2 未实现'), 'transcript 应含打回意见');
 });

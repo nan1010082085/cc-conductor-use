@@ -12,6 +12,8 @@ export interface Adapter {
   /** 能被 vr（vision-relay）包裹看图编码 */
   supportsVr: boolean;
   buildCommand(task: Task, promptPath: string): Command;
+  /** 通道续聊：同一会话的后续消息（resume/continue 形态）；缺省=buildCommand */
+  buildFollowUpCommand?(task: Task, promptPath: string): Command;
 }
 
 const registry = new Map<string, Adapter>();

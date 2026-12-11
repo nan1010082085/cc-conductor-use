@@ -85,10 +85,10 @@ test('test_e2e_reject_roundtrip', async () => {
   await waitForTask(task.id, 10000);
   const t = getTask(task.id);
   assert.ok(report(t).includes('⚠ 无改动'));
-  await rejectTask(task.id, '验收1 未达标：没有产生任何改动');
-  await waitForTask(task.id, 10000);
-  assert.equal(getTask(task.id).round, 1);
-  assert.ok(fs.readFileSync(path.join(taskDir(task.id), 'prompt.md'), 'utf8').includes('验收1 未达标'));
+  const after = await rejectTask(task.id, '验收1 未达标：没有产生任何改动');
+  assert.equal(after.round, 1);
+  const { log: chLog } = await import('../src/channel.ts');
+  assert.ok(chLog(after.channelId).includes('验收1 未达标'));
 });
 
 test('test_e2e_uncommitted_work_is_visible', async () => {

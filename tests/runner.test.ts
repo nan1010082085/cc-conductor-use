@@ -11,6 +11,7 @@ beforeEach(() => {
 
 const { createTask, getTask, updateTask, taskDir } = await import('../src/store.ts');
 const { dispatch, dispatchFeedback, status, readLog, waitForTask, wrapCommand } = await import('../src/runner.ts');
+const { getChannel, log: chLog } = await import('../src/channel.ts');
 const { registerAdapter } = await import('../src/adapters/index.ts');
 
 const OK_SCRIPT = "const fs=require('fs');fs.writeFileSync('ran.txt','ok');console.log('fake done');setTimeout(()=>{},100)";
@@ -135,13 +136,12 @@ test('test_feedback_increments_round_and_reruns', async () => {
   const task = mkTask('fake-ok');
   await dispatch(task);
   await waitForTask(task.id, 10000);
-  await dispatchFeedback(getTask(task.id), '要求2 未实现：按钮无 loading 态，请补');
-  await waitForTask(task.id, 10000);
-  const got = getTask(task.id);
-  assert.equal(got.round, 1);
-  assert.ok(readLog(task.id).includes('fake done'));
-  const prompt = fs.readFileSync(path.join(taskDir(task.id), 'prompt.md'), 'utf8');
-  assert.ok(prompt.includes('要求2 未实现'));
+  const after = await dispatchFeedback(getTask(task.id), '要求2 未实现：按钮无 loading 态，请补');
+  assert.equal(after.round, 1);
+  assert.equal(after.status, 'done', '通道内追问完成后应落 done');
+  const ch = getChannel(after.channelId);
+  assert.equal(ch.turns.length, 2, '打回应是同一通道的第 2 轮，不是新开会话');
+  assert.ok(chLog(ch.id).includes('要求2 未实现'), 'transcript 应含追问内容');
 });
 
 test('test_feedback_escalates_after_max_rounds', async () => {
