@@ -56,8 +56,10 @@ function mkGitTaskWithChange() {
     testCommand: 'true',
     timeoutMs: 5000,
   });
-  const { createWorkspace } = workspaceModule;
-  const t = createWorkspace(task);
+  const { currentBranch, headSha } = workspaceModule;
+  const workspace = path.join(repo, '.worktrees', task.id);
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-b', `ccu/${task.id}`, workspace], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const t = updateTask(task.id, { workspace, branch: `ccu/${task.id}`, baseBranch: currentBranch(repo), baseSha: headSha(repo) });
   fs.writeFileSync(path.join(t.workspace, 'b.txt'), 'new');
   git(t.workspace, 'add', '-A');
   git(t.workspace, 'commit', '-m', 'add b');

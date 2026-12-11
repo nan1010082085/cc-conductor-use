@@ -16,7 +16,7 @@ Claude owns design, decomposition, acceptance and merging. The hands-on coding/t
 | | |
 |---|---|
 | 📋 **Task brief as contract** | The dispatch payload *is* the acceptance checklist — frozen after dispatch, never judged against new standards |
-| 🌳 **Worktree isolation** | Every task works on its own branch, never touches main; merge only after acceptance |
+| 🌳 **Git-managed isolation** | Worktrees are plain git (`git worktree add`), created by Claude/you and passed in — ccu never creates them; merge only after acceptance |
 | ✅ **Two-layer acceptance** | Tests + diff machine checks, plus per-criterion UI screenshots compared against your reference image — no fake "done" |
 | 🔁 **Rework loop** | Itemized feedback fed back to the same agent, ≤ 2 automatic rounds, escalation for human arbitration |
 | 🖥️ **Desktop side-by-side** | One command opens the agent's desktop app on the task workspace to watch it work |

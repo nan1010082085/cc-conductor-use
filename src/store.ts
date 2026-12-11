@@ -13,6 +13,7 @@ export interface Task {
   workspace: string | null;
   branch: string | null;
   baseBranch: string | null;
+  baseSha: string | null;
   requirements: string[];
   acceptance: string[];
   testCommand: string;
@@ -36,9 +37,10 @@ export interface CreateTaskInput {
   previewCommand?: string | null;
   timeoutMs?: number;
   maxRounds?: number;
+  workspace?: string | null;
 }
 
-const CONTRACT_FIELDS: (keyof Task)[] = ['requirements', 'acceptance', 'title', 'testCommand', 'previewCommand', 'workspace', 'branch', 'baseBranch'];
+const CONTRACT_FIELDS: (keyof Task)[] = ['requirements', 'acceptance', 'title', 'testCommand', 'previewCommand', 'workspace', 'branch', 'baseBranch', 'baseSha'];
 
 const TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   created: ['running', 'escalated'],
@@ -74,7 +76,7 @@ function writeMeta(task: Task): Task {
 }
 
 export function createTask(input: CreateTaskInput): Task {
-  const { title, agent = 'codex', repo, requirements = [], acceptance, testCommand, previewCommand = null, timeoutMs = 1800000, maxRounds = 2 } = input;
+  const { title, agent = 'codex', repo, requirements = [], acceptance, testCommand, previewCommand = null, timeoutMs = 1800000, maxRounds = 2, workspace = null } = input;
   if (!title || !String(title).trim()) throw new Error('title must be non-empty');
   if (!Array.isArray(acceptance) || acceptance.length === 0) throw new Error('acceptance must be a non-empty array');
   const task: Task = {
@@ -82,9 +84,10 @@ export function createTask(input: CreateTaskInput): Task {
     title,
     agent,
     repo,
-    workspace: null,
+    workspace,
     branch: null,
     baseBranch: null,
+    baseSha: null,
     requirements,
     acceptance,
     testCommand,

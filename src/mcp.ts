@@ -31,6 +31,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         agent: { type: 'string', description: 'agent 名：codex/cursor/dsh/claude，缺省 codex' },
         repo: { type: 'string', description: '目标 git 仓库路径' },
+        workspace: { type: 'string', description: '工作区路径（如 git worktree），缺省=repo；ccu 不建 worktree，隔离由调用方 git 管理' },
         title: { type: 'string' },
         requirements: { type: 'array', items: { type: 'string' }, description: '要求，逐条' },
         acceptance: { type: 'array', items: { type: 'string' }, description: '验收标准，逐条，必填；UI 条目以 [UI] 开头' },
@@ -116,6 +117,7 @@ interface DispatchArgs {
   acceptance: string[];
   testCommand: string;
   previewCommand?: string;
+  workspace?: string;
   timeoutMs?: number;
 }
 
@@ -136,6 +138,7 @@ export async function handleTool(name: string, args: Record<string, unknown> = {
           acceptance: a.acceptance,
           testCommand: a.testCommand,
           previewCommand: a.previewCommand || null,
+          workspace: a.workspace || null,
           timeoutMs: a.timeoutMs || cfg.timeoutMs,
           maxRounds: cfg.maxRounds,
         });
