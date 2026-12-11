@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { Task } from './store.ts';
 import { getTask, updateTask, taskDir } from './store.ts';
-import { createWorkspace } from './workspace.ts';
+import { currentBranch, resolveBaseBranch, headSha } from './workspace.ts';
 import { getAdapter, type Adapter, type Command } from './adapters/index.ts';
 import { buildPrompt } from './prompt.ts';
 
@@ -53,8 +53,18 @@ export async function dispatch(task: Task): Promise<Task> {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(promptPath, buildPrompt(task, (task.feedbackHistory as string[]) || []), 'utf8');
 
+  // 职责边界：ccu 不建 worktree/分支——在给定工作区（默认 repo）派发，
+  // git 隔离由调用方（Claude/用户）用 git 创建后经 --workspace 传入。
   let t = task;
-  if (!t.workspace) t = createWorkspace(t);
+  if (!t.workspace) t = updateTask(t.id, { workspace: t.repo });
+  const ws = t.workspace ?? t.repo;
+  if (!t.branch) {
+    t = updateTask(t.id, {
+      branch: currentBranch(ws),
+      baseBranch: currentBranch(t.repo) ?? resolveBaseBranch(t.repo),
+      baseSha: headSha(ws) ?? headSha(t.repo),
+    });
+  }
 
   const adapter = getAdapter(t.agent);
   const cmdObj = adapter.buildCommand(t, promptPath);

@@ -1,17 +1,23 @@
 import { execFileSync } from 'node:child_process';
 import type { Task } from './store.ts';
-import { updateTask } from './store.ts';
 
 function git(repo: string, ...args: string[]): string {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function isGitRepo(dir: string): boolean {
+export function currentBranch(dir: string): string | null {
   try {
-    git(dir, 'rev-parse', '--is-inside-work-tree');
-    return true;
+    return git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
   } catch {
-    return false;
+    return null;
+  }
+}
+
+export function headSha(dir: string): string | null {
+  try {
+    return git(dir, 'rev-parse', 'HEAD').trim();
+  } catch {
+    return null;
   }
 }
 
@@ -23,46 +29,23 @@ export function resolveBaseBranch(repo: string): string {
   }
 }
 
-export function createWorkspace(task: Task): Task {
-  const repo = task.repo.replace(/\/+$/, '');
-  if (!isGitRepo(repo)) {
-    return updateTask(task.id, { workspace: repo, branch: null, baseBranch: null });
-  }
-  const baseBranch = resolveBaseBranch(repo);
-  const branch = `ccu/${task.id}`;
-  const workspace = `${repo}-worktrees/${task.id}`;
-  git(repo, 'branch', branch);
-  git(repo, 'worktree', 'add', workspace, branch);
-  return updateTask(task.id, { workspace, branch, baseBranch });
-}
-
-export function cleanupWorkspace(task: Task): void {
-  if (!task.branch || !task.workspace) return;
-  try {
-    git(task.repo, 'worktree', 'remove', task.workspace);
-  } catch {
-    /* 失败不抛 */
-  }
-  try {
-    git(task.repo, 'branch', '-D', task.branch);
-  } catch {
-    /* 失败不抛 */
-  }
-}
+// 职责边界（2026-12-11 用户定）：worktree/分支是 git 管理，由调用方（Claude/用户）
+// 用 git 创建好再把路径传入；ccu 只在给定工作区内派发、监控、验收。
+// 不提供 createWorkspace/cleanupWorkspace。
 
 export function diffSummary(task: Task): string {
-  if (!task.branch) return '';
-  const base = task.baseBranch || resolveBaseBranch(task.repo);
+  if (!task.workspace || !currentBranch(task.workspace)) return '';
+  const base = task.baseSha || task.baseBranch || resolveBaseBranch(task.repo);
   let out = '';
-  // 已提交 + 未提交（已跟踪）改动：工作树 对比 base
+  // 任务改动 = 派发快照（baseSha）到当前工作树：含任务内 commit + 未提交 + 未跟踪
   try {
-    out += git(task.workspace!, 'diff', base, '--stat');
+    out += git(task.workspace, 'diff', base, '--stat');
   } catch {
     /* 非 git 工作区 */
   }
   // 未跟踪文件（agent 常新建文件不 add）
   try {
-    const st = git(task.workspace!, 'status', '--porcelain').trim();
+    const st = git(task.workspace, 'status', '--porcelain').trim();
     if (st) out += `\n[未跟踪/未提交]\n${st}\n`;
   } catch {
     /* 忽略 */

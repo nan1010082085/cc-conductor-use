@@ -12,7 +12,7 @@ beforeEach(() => {
 const { createTask, getTask, taskDir } = await import('../src/store.ts');
 const { dispatch, waitForTask } = await import('../src/runner.ts');
 const { report, acceptTask, rejectTask } = await import('../src/accept.ts');
-const { mergeTask, createWorkspace } = await import('../src/workspace.ts');
+const { mergeTask } = await import('../src/workspace.ts');
 const { registerAdapter } = await import('../src/adapters/index.ts');
 
 const CHANGE_SCRIPT =

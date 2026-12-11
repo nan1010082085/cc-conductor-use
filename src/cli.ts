@@ -59,7 +59,7 @@ function parseArgs(argv: string[]): Opts {
 }
 
 const USAGE = `用法:
-  ccu dispatch [--agent <n>] --repo <path> --title <t> --req <r> [--req ...] --accept <a> [--accept ...] --test <cmd> [--preview <cmd>] [--timeout <ms>]
+  ccu dispatch [--agent <n>] --repo <path> [--workspace <dir>] --title <t> --req <r> [--req ...] --accept <a> [--accept ...] --test <cmd> [--preview <cmd>] [--timeout <ms>]
   ccu status <id>    ccu log <id> [--tail N]    ccu test <id>    ccu diff <id>    ccu report <id>
   ccu accept <id> --note <text>    ccu feedback <id> -m <text>    ccu merge <id>
   ccu open <id>    ccu agents    ccu serve`;
@@ -82,6 +82,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         acceptance: opts.accept || [],
         testCommand: String(opts.test ?? ''),
         previewCommand: opts.preview ? String(opts.preview) : null,
+        workspace: opts.workspace ? String(opts.workspace) : null,
         timeoutMs: opts.timeout ? Number(opts.timeout) : cfg.timeoutMs,
         maxRounds: cfg.maxRounds,
       });
