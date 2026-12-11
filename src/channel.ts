@@ -12,6 +12,7 @@ import { launchVisible } from './visible.ts';
 export interface ChannelTurn {
   n: number;
   message: string;
+  agentSessionId?: string;
   status: 'running' | 'done' | 'rejected' | 'timeout';
   startedAt: string;
   endedAt?: string;
@@ -101,6 +102,8 @@ export async function send(id: string, message: string, opts: { timeoutMs?: numb
     if (t0) {
       t0.status = status as ChannelTurn['status'];
       t0.endedAt = new Date().toISOString();
+      const m = readTurnLog(id, n).match(/session id:\s*([0-9a-f-]{36})/i);
+      if (m) t0.agentSessionId = m[1];
     }
     saveChannel(cur0);
     return { status, reply: readTurnLog(id, n) };
@@ -157,6 +160,8 @@ export async function send(id: string, message: string, opts: { timeoutMs?: numb
   if (turn) {
     turn.status = status as ChannelTurn['status'];
     turn.endedAt = new Date().toISOString();
+    const m = readTurnLog(id, n).match(/session id:\s*([0-9a-f-]{36})/i);
+    if (m) turn.agentSessionId = m[1];
   }
   saveChannel(cur);
   return { status, reply: readTurnLog(id, n) };
@@ -196,7 +201,7 @@ export function log(id: string, tail?: number): string {
   const lines: string[] = [`─── 通道 ${ch.id}（${ch.agent} @ ${ch.workspace}）───`];
   for (const t of ch.turns) {
     lines.push('');
-    lines.push(`## [${t.n}] 我 → ${ch.agent}（${t.status}）`);
+    lines.push(`## [${t.n}] 我 → ${ch.agent}（${t.status}${t.agentSessionId ? `，agent 侧会话: ${t.agentSessionId}` : ''}）`);
     lines.push(t.message);
     lines.push('');
     lines.push(`## [${t.n}] ${ch.agent} 回复`);

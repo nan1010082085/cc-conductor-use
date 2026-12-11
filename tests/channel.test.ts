@@ -49,3 +49,17 @@ test('test_channel_transcript_records_replies', async () => {
   assert.ok(t.includes('你好'));
   assert.ok(t.includes('turn1-reply'), 'transcript 必须含 agent 回复');
 });
+
+test('test_turn_records_agent_session_id', async () => {
+  const ws = mkTmpDir('ws-');
+  registerAdapter({
+    name: 'fake-sess',
+    appNames: ['Fake'],
+    supportsVr: false,
+    buildCommand: () => ({ cmd: process.execPath, args: ['-e', "console.log('session id: 01a264b3-2435-7b73-af60-cb26b0db469e');console.log('ok')"], timeoutMs: 2000 }),
+    buildFollowUpCommand: () => ({ cmd: process.execPath, args: ['-e', "console.log('ok2')"], timeoutMs: 2000 }),
+  });
+  const ch = createChannel({ agent: 'fake-sess', workspace: ws, title: 't' });
+  await send(ch.id, 'hi');
+  assert.equal(getChannel(ch.id).turns[0].agentSessionId, '01a264b3-2435-7b73-af60-cb26b0db469e');
+});
