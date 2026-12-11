@@ -1,6 +1,6 @@
 {
   "name": "cc-conductor-use",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Give Claude a hand: dispatch coding/testing tasks to codex/cursor/dsh/claude agents in git worktrees, verify (tests + UI screenshots), send back for rework, merge what passes. CLI + MCP.",
   "type": "module",
   "bin": {

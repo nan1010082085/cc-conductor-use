@@ -7,8 +7,8 @@ const adapter: Adapter = {
   supportsVr: true,
   buildCommand(task, promptPath) {
     const prompt = fs.readFileSync(promptPath, 'utf8');
-    // 校准（2026-12-10）：codex exec [PROMPT]，prompt 走位置参数
-    return { cmd: 'codex', args: ['exec', prompt], timeoutMs: task.timeoutMs };
+    // 校准（2026-12-10）：codex exec [PROMPT]；--approve-for-me=workspace-write 沙箱内自动审批（0.175.0 实名，旧版叫 --full-auto）（exec 不响应人工审批）
+    return { cmd: 'codex', args: ['exec', '--approve-for-me', prompt], timeoutMs: task.timeoutMs };
   },
 };
 

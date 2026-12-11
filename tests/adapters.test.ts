@@ -34,6 +34,7 @@ test('test_codex_build_command_shape', async () => {
   const { cmd, args, timeoutMs } = codex.buildCommand(task, promptPath);
   assert.equal(cmd, 'codex');
   assert.ok(args.includes('exec'));
+  assert.ok(args.includes('--approve-for-me'), 'codex 无人值守必须带 --approve-for-me（自动审批，否则卡在审批拒绝）');
   assert.ok(args.some((a) => a.includes('PROMPT-内容-测试')));
   assert.equal(timeoutMs, 12345);
 });
@@ -52,6 +53,8 @@ test('test_cursor_build_command_shape', async () => {
   const { cmd, args, timeoutMs } = a.buildCommand(task, writePromptFile());
   assert.equal(cmd, 'cursor-agent');
   assert.ok(args.some((x) => x === '-p' || x === '--print'));
+  assert.ok(args.includes('--trust'), 'cursor 必须带 --trust（信任工作区）');
+  assert.ok(args.includes('--force'), 'cursor 必须带 --force（自动放行命令）');
   assert.ok(args.some((x) => x.includes('PROMPT-内容-测试')));
   assert.equal(timeoutMs, 12345);
 });
@@ -76,6 +79,8 @@ test('test_claude_build_command_shape', async () => {
   const { cmd, args, timeoutMs } = a.buildCommand(task, writePromptFile());
   assert.equal(cmd, 'claude');
   assert.ok(args.includes('-p'));
+  assert.ok(args.includes('--permission-mode'), 'claude 必须带权限模式（acceptEdits）');
+  assert.ok(args.includes('--allowedTools'), 'claude 必须放行工具（否则非交互卡权限）');
   assert.ok(args.some((x) => x.includes('PROMPT-内容-测试')));
   assert.equal(timeoutMs, 12345);
 });
