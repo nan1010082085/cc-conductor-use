@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { mkTmpDir } from './helpers.ts';
 
 const { registerAdapter, getAdapter, listAdapters } = await import('../src/adapters/index.ts');
 
@@ -29,7 +30,7 @@ test('test_codex_build_command_shape', async () => {
   assert.deepEqual(codex.appNames, ['ChatGPT']);
   assert.equal(codex.supportsVr, true);
   // prompt 通道：buildCommand 读 promptPath 文件，内容内联进 args
-  const promptPath = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-p-')) + '/prompt.md';
+  const promptPath = mkTmpDir('ccu-p-') + '/prompt.md';
   fs.writeFileSync(promptPath, 'PROMPT-内容-测试', 'utf8');
   const { cmd, args, timeoutMs } = codex.buildCommand(task, promptPath);
   assert.equal(cmd, 'codex');
@@ -40,7 +41,7 @@ test('test_codex_build_command_shape', async () => {
 });
 
 function writePromptFile() {
-  const p = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-p-')) + '/prompt.md';
+  const p = mkTmpDir('ccu-p-') + '/prompt.md';
   fs.writeFileSync(p, 'PROMPT-内容-测试', 'utf8');
   return p;
 }

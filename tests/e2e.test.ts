@@ -4,9 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { mkTmpDir } from './helpers.ts';
 
 beforeEach(() => {
-  process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
+  process.env.CCU_HOME = mkTmpDir('ccu-home-');
 });
 
 const { createTask, getTask, taskDir } = await import('../src/store.ts');
@@ -39,7 +40,7 @@ function git(repo, ...args) {
 }
 
 function mkGitRepo() {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-repo-'));
+  const repo = mkTmpDir('ccu-repo-');
   execFileSync('git', ['init', '-b', 'main'], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] });
   git(repo, 'config', 'user.email', 't@t');
   git(repo, 'config', 'user.name', 't');

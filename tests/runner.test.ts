@@ -3,9 +3,10 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { mkTmpDir } from './helpers.ts';
 
 beforeEach(() => {
-  process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
+  process.env.CCU_HOME = mkTmpDir('ccu-home-');
 });
 
 const { createTask, getTask, updateTask, taskDir } = await import('../src/store.ts');
@@ -30,7 +31,7 @@ registerAdapter(fakeAdapter('fake-fail', 'process.exit(1)'));
 registerAdapter(fakeAdapter('fake-hang', 'setTimeout(()=>{},60000)'));
 
 function mkTask(agent, over = {}) {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-plain-'));
+  const repo = mkTmpDir('ccu-plain-');
   return createTask({
     title: '测试任务',
     agent,

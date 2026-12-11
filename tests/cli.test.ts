@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { mkTmpDir } from './helpers.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BIN = path.join(ROOT, 'bin', 'ccu.js');
 
 let env;
 beforeEach(() => {
-  env = { ...process.env, CCU_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-')), CCU_FAKE_AGENT: '1' };
+  env = { ...process.env, CCU_HOME: mkTmpDir('ccu-home-'), CCU_FAKE_AGENT: '1' };
 });
 
 function ccu(...args) {
@@ -18,7 +19,7 @@ function ccu(...args) {
 }
 
 function newRepoDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-plain-'));
+  return mkTmpDir('ccu-plain-');
 }
 
 test('test_dispatch_and_status_roundtrip', () => {

@@ -3,9 +3,10 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { mkTmpDir } from './helpers.ts';
 
 beforeEach(() => {
-  process.env.CCU_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-home-'));
+  process.env.CCU_HOME = mkTmpDir('ccu-home-');
 });
 
 const { handleTool } = await import('../src/mcp.ts');
@@ -25,7 +26,7 @@ registerAdapter({
 });
 
 function baseArgs(over = {}) {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ccu-plain-'));
+  const repo = mkTmpDir('ccu-plain-');
   return {
     agent: 'fake-ok',
     repo,
